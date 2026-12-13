@@ -24,6 +24,14 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
+> **What's new in v5.6** — all in the [Sound Mixer](#sound-mixer-audio)
+>
+> - **Start over in one click.** **Discard Audios** clears the sounds and the timeline, and **Clear All** also clears the movie. The old **Delete All** is now **Delete Timeline**, which clears only the timeline.
+> - **A gain for each sound.** Each sound has its own **Gain**, which every new placement of it starts with. You can still change any placement's gain afterwards.
+> - **See the fades on the timeline.** Placements show their fades as gradients from black, with a thin outline so you can still see where they start and end.
+> - **Missing files stay in the mix.** A sound whose file has gone from ComfyUI's `input` folder shows "file missing" and is greyed out instead of "could not decode". Upload the file again and it is all back.
+> - **Lighter on memory.** Reopening the editor no longer reloads the last movie, and the editor frees its decoded audio when you close it.
+>
 > **What's new in v5.5**
 >
 > - **More reference media.** A take now holds up to 8 images and 3 audio clips.
@@ -438,13 +446,25 @@ Inputs are **images**, **audio**, the clip's **fps** (a batch of frames carries 
 
 Mixes multiple audio files into one `AUDIO` output. Click **Edit Mix** to open the mix editor.
 
-In general, the editor lets you: set the overall mix **duration**; add up to 16 **sources** (uploaded audio files), each with its own **trim** (start/end crop) and **fade in/out**, both dragged as sliders over the waveform — a **Fade** checkbox switches which pair the sliders set; **place** a source on the timeline any number of times, freely repositioning each placement with a slider and adjusting its own **gain**; **play** the whole mix, a single source, or one placement at any point while editing, stopping it again with the same button; and optionally **load a video**, scrub through its exact frames, and add sources at a time picked straight from the video — with the video and audio mix **playable together in real time**.
+In general, the editor lets you: set the overall mix **duration**; add up to 16 **sources** (uploaded audio files), each with its own **trim** (start/end crop) and **fade in/out**, both dragged as sliders over the waveform — a **Fade** checkbox switches which pair the sliders set — and a **Gain** that each new placement of it starts with; **place** a source on the timeline any number of times, freely repositioning each placement with a slider and adjusting its own **gain**, whatever the source's gain was; **play** the whole mix, a single source, or one placement at any point while editing, stopping it again with the same button; and optionally **load a video**, scrub through its exact frames, and add sources at a time picked straight from the video — with the video and audio mix **playable together in real time**.
 
-The video is remembered with the workflow, so it's still loaded next time you open the editor. An **FPS** box beside Duration re-rates it: the movie plays back as if it ran at that frame rate, and every placement moves with the frame it was set against — a sound on frame 32 of a 32 fps movie sits at 1s and moves to 2s once the movie is called 16 fps. The value shows red while it differs from the file's own rate, and **Esc** in the box restores it. Whenever the movie's length and the mix duration disagree, the editor offers to match them.
+A placement's width on the timeline is its trimmed length, and its fades show as gradients from black to its colour. Every placement has a thin grey outline, so a faded edge still shows where it starts and ends; the selected one shows a white border instead.
+
+The video isn't reloaded when you reopen the editor, so a movie from an earlier session doesn't take up memory unless you load it again. Loading a saved mix brings back that mix's movie. An **FPS** box beside Duration re-rates it: the movie plays back as if it ran at that frame rate, and every placement moves with the frame it was set against — a sound on frame 32 of a 32 fps movie sits at 1s and moves to 2s once the movie is called 16 fps. The value shows red while it differs from the file's own rate, and **Esc** in the box restores it. The override goes with the movie, so it has to be set again after reopening the editor, unless the movie came from a saved mix. Whenever the movie's length and the mix duration disagree, the editor offers to match them.
+
+Three red buttons clear parts of the mix:
+
+- **Discard Audios** (top bar, shown once a source has a file) removes every source and the whole timeline.
+- **Clear All** (top bar) removes the sources, the timeline and the movie, and forgets the saved mix's folder and name, so the next **Save Mix** can't overwrite it by accident.
+- **Delete Timeline** (bottom bar) removes every placement and keeps the sources.
+
+A source whose file is no longer in ComfyUI's `input/` directory shows **file missing** and is greyed out. Only **Upload** and **Delete** work on it, and its placements are greyed out too: they can still be selected and deleted, but not moved or given a new start or gain. Uploading the file again brings it all back. The node skips such sources when it runs.
+
+The decoded audio the editor uses for waveforms and previews is freed when you close the editor, and when a source is deleted, replaced or discarded. The node reads the files from disk when it runs, so nothing is lost.
 
 A mix can be kept outside the workflow. **Save Mix** (bottom bar) asks for a **Folder** and a **Name** and writes `<name>.json` under `.dx_mgr/sound_mixes/`, alongside the movie files; the folder is optional and just for your own grouping. **Load / Manage Mix** (top bar) lists every saved mix as `folder\name`, 12 at a time, and loading one replaces whatever is currently set up — it asks first if there's anything to lose. Every row there has a checkbox, and the red **Delete** below the list — greyed out until something is ticked — removes the ticked mixes from disk after a confirmation, then re-reads the list; a folder left with no mixes in it goes with them. Saving over an existing file asks before replacing it, and a file that isn't a valid mix is reported rather than half-loaded.
 
-The file holds everything needed to rebuild the mix: duration and sample rate, overall gain, every source with its trim and fades, every placement with its gain, and the movie with its FPS override. The audio and video files themselves aren't copied — only their names, resolved against ComfyUI's `input/` directory. Once a mix has been saved or loaded, the editor's title reads `Sound Mixer - folder\name` and **Save Mix** reopens on that folder and name. Delete that file and the title goes back to plain **Sound Mixer**, while the mix itself stays open and unchanged.
+The file holds everything needed to rebuild the mix: duration and sample rate, overall gain, every source with its trim, fades and gain, every placement with its gain, and the movie with its FPS override. The audio and video files themselves aren't copied — only their names, resolved against ComfyUI's `input/` directory. Once a mix has been saved or loaded, the editor's title reads `Sound Mixer - folder\name` and **Save Mix** reopens on that folder and name. Delete that file and the title goes back to plain **Sound Mixer**, while the mix itself stays open and unchanged.
 
 ![Sample Sound Mixer](content/sample_audio.png)
 
