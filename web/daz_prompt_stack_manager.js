@@ -470,6 +470,8 @@ app.registerExtension({
           referenceImages: { slots: 8 },
           sequenceName: seqDetail.seq_name || '',
           prompts:      seqDetail.prompts || [],
+          // The sequence's general images, for its General Reference Images box.
+          sequenceMedia: seqDetail.extended_media,
           fps:          { value: liveFps() },
           frameCount:   { value: liveFrameCount() },
           activeIndex:  Number.isInteger(hooks.activeIndex) ? hooks.activeIndex : null,
@@ -496,6 +498,7 @@ app.registerExtension({
             await hooks.refreshSeqList(result.sequence)
             return {
               sequenceName: d.seq_name || '', prompts: d.prompts || [],
+              sequenceMedia: d.extended_media,
               fps: { value: liveFps() }, frameCount: { value: liveFrameCount() },
             }
           },
@@ -529,6 +532,7 @@ app.registerExtension({
               body: JSON.stringify({
                 label: sw.value, sequence: seqRaw,
                 sequence_name: updates.sequence_name, prompts: updates.prompts,
+                extended_media: updates.extended_media,
                 save_mode: 'current',
                 fps: liveFps(), frame_count: liveFrameCount(),
               }),
@@ -808,7 +812,8 @@ app.registerExtension({
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, sequence_name: values.name.trim(),
-                prompts: detail.prompts || [], save_mode: 'new_sequence',
+                prompts: detail.prompts || [], extended_media: detail.extended_media,
+                save_mode: 'new_sequence',
               }),
             })
             const result = await r.json()

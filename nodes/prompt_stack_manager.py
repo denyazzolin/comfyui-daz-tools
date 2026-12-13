@@ -3,7 +3,8 @@ import json
 
 from .prompt_stack_base import (
     load_stacks, stack_labels, all_sequences, all_prompt_labels, make_label,
-    _get_active_sequence, _normalize_prompt, MAX_PROMPTS, EXTERNAL_PROMPT_LABEL,
+    _get_active_sequence, _normalize_prompt, _coerce_prompt_media, MAX_PROMPTS,
+    EXTERNAL_PROMPT_LABEL,
 )
 
 _NO_STACKS = "(no prompt stacks)"
@@ -51,7 +52,8 @@ class PromptStackManager:
         if name is None:
             return stack
         active = _get_active_sequence(stacks[name], sequence)
-        fingerprint = json.dumps(active.get("prompts", []), sort_keys=True)
+        fingerprint = json.dumps([active.get("prompts", []), active.get("extended_media")],
+                                 sort_keys=True)
         return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
     def load_stack(self, stack: str, sequence: str, prompt: str, fps: float, frame_count: int,
@@ -67,9 +69,13 @@ class PromptStackManager:
         entry   = stacks[name]
         active  = _get_active_sequence(entry, sequence)
         prompts = [_normalize_prompt(p) for p in active.get("prompts", [])][:MAX_PROMPTS]
+        # The sequence's general images ride along on each of its prompts, for
+        # the Prompt Stack Splitter to fall back on when a prompt has none.
+        seq_media = _coerce_prompt_media(active.get("extended_media"))
         for p in prompts:
             p["fps"]         = fps
             p["frame_count"] = frame_count
+            p["sequence_media"] = seq_media
 
         raw = str(prompt or "").split(" - ")[0].strip()
         if raw == EXTERNAL_PROMPT_LABEL:

@@ -45,7 +45,12 @@
               "images": [{"name":"first_frame", "order":1, "id":"3f7b1c8e24d0", "image_path":"C:/path/to/first_frame.png", "use_for_dim":false, "force_div_by":false}]
             }
           }
-        ]
+        ],
+        "extended_media": { // the sequence's general images, from the editor's General Reference Images box; same rows as a prompt's
+          // A prompt with no image of its own gets these on the Prompt Stack Splitter's extended_media output;
+          // one with at least one image of its own gets only its own.
+          "images": [{"name":"location", "order":2, "id":"9c2e5a1f7b3d", "image_path":"C:/path/to/location.png", "use_for_dim":false, "force_div_by":false}]
+        }
       }
     ]
   },
@@ -88,7 +93,10 @@
               "images": []
             }
           }
-        ]
+        ],
+        "extended_media": { // the sequence's general images
+          "images": []
+        }
       }
     ]
   },
@@ -131,7 +139,10 @@
               "images": []
             }
           }
-        ]
+        ],
+        "extended_media": { // the sequence's general images
+          "images": []
+        }
       }
     ]
   }

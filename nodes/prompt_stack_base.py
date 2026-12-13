@@ -112,21 +112,28 @@ def _backfill_ids_and_indices(stacks: dict) -> bool:
 
 
 def _backfill_extended_media(stacks: dict) -> bool:
-    """Ensure every stored prompt has an extended_media block with an "images"
-    list. Additive and idempotent, like _backfill_ids_and_indices."""
+    """Ensure every stored sequence, and every prompt in it, has an
+    extended_media block with an "images" list. The sequence's is the general
+    one its prompts fall back on. Additive and idempotent, like
+    _backfill_ids_and_indices."""
+    def fill(obj) -> bool:
+        if not isinstance(obj, dict):
+            return False
+        block = obj.get("extended_media")
+        if not isinstance(block, dict):
+            obj["extended_media"] = {"images": []}
+            return True
+        if not isinstance(block.get("images"), list):
+            block["images"] = []
+            return True
+        return False
+
     changed = False
     for entry in stacks.values():
         for s in entry.get("stack", []):
+            changed |= fill(s)
             for p in s.get("prompts", []):
-                if not isinstance(p, dict):
-                    continue
-                block = p.get("extended_media")
-                if not isinstance(block, dict):
-                    p["extended_media"] = {"images": []}
-                    changed = True
-                elif not isinstance(block.get("images"), list):
-                    block["images"] = []
-                    changed = True
+                changed |= fill(p)
     return changed
 
 
@@ -213,7 +220,7 @@ def _migrate(stacks: dict, from_version: int) -> dict:
     """Additive-only, version-gated schema migration. v1 → v2 (stack 'id' and
     per-prompt 'index') is handled by the always-on _backfill_ids_and_indices,
     v2 → v3 (per-prompt 'trail_prompt') by the always-on _normalize_prompt,
-    and v3 → v4 (per-prompt 'extended_media') by the always-on
+    and v3 → v4 (per-prompt and per-sequence 'extended_media') by the always-on
     _backfill_extended_media, instead of here, since those also cover files that
     already claim the target version but are missing the fields (hand-edited,
     or created between schema bumps). Kept in the same shape as
@@ -400,6 +407,7 @@ try:
             "sequence":     str(active.get("sequence", "0")),
             "seq_name":     str(active.get("name", "")),
             "prompts":      prompts,
+            "extended_media": _coerce_prompt_media(active.get("extended_media")),
         })
 
     @PromptServer.instance.routes.post("/daz/prompt-stack-create")
@@ -439,6 +447,7 @@ try:
                 "created_at": now,
                 "updated_at": now,
                 "prompts":    initial_prompts,
+                "extended_media": {"images": []},
             }],
         }
         stacks[name] = entry
@@ -471,6 +480,10 @@ try:
             return web.json_response({"error": "'prompts' must be a list."}, status=400)
         prompts = [_normalize_prompt(p) for p in raw_prompts[:MAX_PROMPTS]]
         _assign_prompt_indices(prompts)
+        # The sequence's general images. Only a caller that sends them changes
+        # them: the node's own saves (fps, rename) leave them as they are.
+        seq_media = (_coerce_prompt_media(data.get("extended_media"))
+                     if "extended_media" in data else None)
 
         stacks, meta_extra, effective = _load_file()
         name = next(
@@ -491,6 +504,7 @@ try:
                 "created_at": now,
                 "updated_at": now,
                 "prompts":    prompts,
+                "extended_media": seq_media or {"images": []},
             }
             if not isinstance(entry.get("stack"), list):
                 entry["stack"] = []
@@ -498,7 +512,8 @@ try:
             result_sequence = str(new_seq)
         else:
             if not isinstance(entry.get("stack"), list) or not entry["stack"]:
-                entry["stack"] = [{"sequence": 0, "name": "Default Prompt Stack", "created_at": now, "updated_at": now, "prompts": []}]
+                entry["stack"] = [{"sequence": 0, "name": "Default Prompt Stack", "created_at": now, "updated_at": now,
+                                   "prompts": [], "extended_media": {"images": []}}]
             target = None
             if sequence:
                 for s in entry["stack"]:
@@ -508,6 +523,8 @@ try:
             if target is None:
                 target = entry["stack"][-1]
             target["prompts"]    = prompts
+            if seq_media is not None:
+                target["extended_media"] = seq_media
             if seq_name is not None:
                 target["name"] = str(seq_name)
             target["updated_at"] = now
