@@ -701,6 +701,38 @@ def _dim_step(div: int, force: int) -> int:
     return math.lcm(div, force)
 
 
+# How far below its own size a forced still may go looking for a shape that
+# fits its divisor — see _forced_size.
+_FORCE_MIN_SCALE = 0.9
+
+
+def _forced_size(iw: int, ih: int, n: int) -> tuple:
+    """The size a still marked force_div_by is brought to: both sides multiples
+    of n, never larger than its own, and as close to its own shape as any such
+    size within _FORCE_MIN_SCALE of it. Largest wins a tie. The shape is rarely
+    exact, so the resize centre-crops the sliver left over rather than
+    stretching. A still too small to search falls back to each side snapped.
+
+    Mirrored by forcedSize in the editor; keep the arithmetic in step."""
+    long, short = max(iw, ih), min(iw, ih)
+    short_max = (short // n) * n
+    ratio = short / long
+    best = None
+    size = (long // n) * n
+    while size >= n and size >= long * _FORCE_MIN_SCALE:
+        ideal = size * ratio
+        for s in (math.floor(ideal / n) * n, math.ceil(ideal / n) * n):
+            if s < n or s > short_max:
+                continue
+            err = abs(s / size - ratio)
+            if best is None or err < best[2]:
+                best = (size, s, err)
+        size -= n
+    if best is None:
+        return _snap_dim(iw, n), _snap_dim(ih, n)
+    return (best[0], best[1]) if iw >= ih else (best[1], best[0])
+
+
 def _scale_image(image, width: int, height: int, crop: str, node_name: str):
     """Resize an NHWC image batch with lanczos. crop 'center' cover-scales and
     centre-crops to the target aspect; 'disabled' stretches to fit exactly.
@@ -779,7 +811,7 @@ def _dim_reference_size(active_set: dict, node_name: str, div_by: int = 0) -> tu
             with Image.open(full) as im:
                 w, h = int(im.width), int(im.height)
             if forced and div_by > 0 and w and h:
-                return _snap_dim(w, div_by), _snap_dim(h, div_by), True
+                return _forced_size(w, h, div_by) + (True,)
             return w, h, False
         from .video_utils import probe_video_file
         info = probe_video_file(full, prefix)
@@ -878,10 +910,11 @@ def _apply_dim_rule(image, plan: tuple, node_name: str, force: int = 0):
     """Resize one media by a resolved plan, against its own size.
 
     force is the node's divisor for a still marked force_div_by, 0 otherwise. Its
-    size is first cut down to a multiple of it, and the rule then works from that
-    size, snapping to a multiple of both divisors. Only the arithmetic is done
-    in two steps: the image is resampled once, straight to where it ends up.
-    'fit' has a target of its own, so it ignores force.
+    size is first brought to a multiple of it by _forced_size, and the rule then
+    works from that size, snapping to a multiple of both divisors. Only the
+    arithmetic is done in two steps: the image is resampled once, straight to
+    where it ends up, centre-cropped rather than stretched so that it keeps its
+    shape. 'fit' has a target of its own, so it ignores force.
     """
     mode, value, width, height, div = plan
     iw, ih = _tensor_size(image)
@@ -892,7 +925,7 @@ def _apply_dim_rule(image, plan: tuple, node_name: str, force: int = 0):
         crop = "disabled" if (iw < width and ih < height) else "center"
         return _scale_image(image, width, height, crop, node_name)
 
-    w, h = (_snap_dim(iw, force), _snap_dim(ih, force)) if force > 0 else (iw, ih)
+    w, h = _forced_size(iw, ih, force) if force > 0 else (iw, ih)
     step = _dim_step(div, force)
     if mode == "factor":
         w, h = _snap_dim(w * value, step), _snap_dim(h * value, step)
@@ -902,7 +935,7 @@ def _apply_dim_rule(image, plan: tuple, node_name: str, force: int = 0):
 
     if (w, h) == (iw, ih):
         return image
-    return _scale_image(image, w, h, "disabled", node_name)
+    return _scale_image(image, w, h, "center" if force > 0 else "disabled", node_name)
 
 
 def resolve_dimensions(active_set: dict, image, node_name: str, div_by: int = 0):

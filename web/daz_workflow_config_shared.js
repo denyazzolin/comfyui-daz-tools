@@ -1167,6 +1167,27 @@ export function buildWorkflowConfigExtension(cfg) {
         const dimStep = force => (div > 0 && force > 0)
           ? div * force / gcd(div, force) : Math.max(div, force, 0)
 
+        // Mirrors _forced_size: both sides multiples of n, never larger, and
+        // the closest shape to the still's own within FORCE_MIN_SCALE of it.
+        const FORCE_MIN_SCALE = 0.9
+        const forcedSize = (w, h, n) => {
+          const long = Math.max(w, h), short = Math.min(w, h)
+          const shortMax = Math.floor(short / n) * n
+          const ratio = short / long
+          let best = null
+          for (let size = Math.floor(long / n) * n;
+               size >= n && size >= long * FORCE_MIN_SCALE; size -= n) {
+            const ideal = size * ratio
+            for (const s of [Math.floor(ideal / n) * n, Math.ceil(ideal / n) * n]) {
+              if (s < n || s > shortMax) continue
+              const err = Math.abs(s / size - ratio)
+              if (!best || err < best.err) best = { size, s, err }
+            }
+          }
+          if (!best) return [snapDim(w, n), snapDim(h, n)]
+          return w >= h ? [best.size, best.s] : [best.s, best.size]
+        }
+
         function renderDivBtns() {
           if (!divsEl) return
           divsEl.dataset.div = String(div)
@@ -1244,7 +1265,7 @@ export function buildWorkflowConfigExtension(cfg) {
           // A forced still is measured at the size it is cut down to, and what
           // is worked out from it snaps to both divisors, as in _dim_plan.
           const force = m.force || 0
-          if (force) { iw = snapDim(iw, force); ih = snapDim(ih, force) }
+          if (force) [iw, ih] = forcedSize(iw, ih, force)
           const step = force ? dimStep(force) : div
 
           let k
@@ -1292,8 +1313,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const bh = parseInt(heightEl?.value, 10)
             if (bw > 0 && bh > 0) return { w: bw, h: bh }
           }
-          const fw   = force ? snapDim(w, force) : w
-          const fh   = force ? snapDim(h, force) : h
+          const [fw, fh] = force ? forcedSize(w, h, force) : [w, h]
           const step = dimStep(force)
           if (mode === 'factor') {
             const f = parseFloat(valEl.value)
@@ -2865,7 +2885,7 @@ export function buildWorkflowConfigExtension(cfg) {
                     style="width:13px;height:13px;cursor:pointer;accent-color:#54af7b">Resize
                 </label>
                 ${imageDivisor ? `<label data-em-ctl="1"
-                       title="Cut this image down to the nearest size whose width and height are multiples of ${imageDivisor}, before the dimensions rule"
+                       title="Scale this image down to the nearest size whose width and height are multiples of ${imageDivisor}, keeping its shape, before the dimensions rule"
                        style="${emCtlS};left:6px;bottom:26px;display:none;align-items:center;
                        gap:5px;color:#ccc;font-size:11px;cursor:pointer">
                   <input type="checkbox" id="daz-em-images-force"
