@@ -5,16 +5,26 @@ _KINDS = ("images", "videos", "audios")
 # The longest a slot's own name is shown on its output.
 _LABEL_MAX = 40
 
+# How many image slots the node first shipped with. The ones added since go
+# behind every other output, since a saved link holds an output's index.
+_IMAGE_HEAD = 5
 
-def _slots(kind):
+
+def _slots(kind, tail=False):
     """The slot numbers this node fans a kind out into, in output order.
 
     An extended_media row numbers itself from 1, and the take's own image_path
     and audio_path sit in front of those as slot 0. Video has no such root
     field, so it starts at 1. Adding the root count back turns a slot into the
     number the editor shows: image slot 0 is the editor's image 1.
+
+    tail picks the image slots past _IMAGE_HEAD instead of the ones before it;
+    no other kind has any.
     """
-    return range(1 - _MEDIA_ROOT_SLOTS[kind], _EXTENDED_MEDIA_SLOTS[kind] + 1)
+    every = range(1 - _MEDIA_ROOT_SLOTS[kind], _EXTENDED_MEDIA_SLOTS[kind] + 1)
+    if kind != "images":
+        return range(0) if tail else every
+    return every[_IMAGE_HEAD:] if tail else every[:_IMAGE_HEAD]
 
 
 def _label(kind, entry):
@@ -69,17 +79,21 @@ class MediaSplitter:
     # three stay in step. "preview" hands the input on untouched, behind the
     # slots so that existing links keep their indices. Typed like the input, it
     # is also the one output ComfyUI still feeds when the node is bypassed.
-    # Each video slot's own sound follows it, one output per video slot.
+    # Each video slot's own sound follows it, one output per video slot, and
+    # the image slots past _IMAGE_HEAD come last.
     RETURN_TYPES = (("IMAGE",) * len(_slots("images"))
                     + ("IMAGE",) * len(_slots("videos"))
                     + ("AUDIO",) * len(_slots("audios"))
                     + ("DX_EXTENDED_MEDIA",)
-                    + ("AUDIO",) * len(_slots("videos")))
+                    + ("AUDIO",) * len(_slots("videos"))
+                    + ("IMAGE",) * len(_slots("images", tail=True)))
     RETURN_NAMES = (tuple(
         f"{kind[:-1]}_{s + _MEDIA_ROOT_SLOTS[kind]}"
         for kind in _KINDS for s in _slots(kind)) + ("preview",)
         + tuple(f"audio_from_video{s + _MEDIA_ROOT_SLOTS['videos']}"
-                for s in _slots("videos")))
+                for s in _slots("videos"))
+        + tuple(f"image_{s + _MEDIA_ROOT_SLOTS['images']}"
+                for s in _slots("images", tail=True)))
     FUNCTION     = "split"
     CATEGORY     = "utils"
     OUTPUT_NODE  = False
@@ -91,17 +105,21 @@ class MediaSplitter:
     def split(self, extended_media=None, prompt=None, unique_id=None):
         block = extended_media if isinstance(extended_media, dict) else {}
         out, labels, why = [], [], []
-        for kind in _KINDS:
+
+        def fan(kind, slots):
             key     = self._PAYLOAD_KEYS[kind]
             by_slot = {e.get("slot"): e
                        for e in block.get(kind, []) if isinstance(e, dict)}
-            for s in _slots(kind):
+            for s in slots:
                 entry = by_slot.get(s)
                 out.append(entry.get(key) if entry else None)
                 labels.append([f"{kind[:-1]}_{s + _MEDIA_ROOT_SLOTS[kind]}",
                                _label(kind, entry)])
                 why.append("the take has nothing in that slot" if block
                            else "no extended_media came in")
+
+        for kind in _KINDS:
+            fan(kind, _slots(kind))
         out.append(extended_media)
         why.append("no extended_media came in")
         videos = {e.get("slot"): e
@@ -115,6 +133,7 @@ class MediaSplitter:
             why.append("no extended_media came in" if not block
                        else f"video slot {n} is empty in the take" if not entry
                        else f"video slot {n}: {entry.get('audio_note') or 'Include audio is off'}")
+        fan("images", _slots("images", tail=True))
         for i in sorted(_wired_outputs(prompt, unique_id)):
             if i < len(out) and out[i] is None:
                 print(f"[DAZ TOOLS] Media Splitter: '{self.RETURN_NAMES[i]}' is connected "

@@ -117,7 +117,7 @@ _EXTENDED_MEDIA_KEYS = ("images", "videos", "audios")
 # slots per list and the nodes load only those, so a list may have holes and a
 # slot keeps its name when a neighbour is cleared. Rows past the range are the
 # user's own — a hand-edited file keeps them, they are just never loaded.
-_EXTENDED_MEDIA_SLOTS = {"images": 4, "videos": 2, "audios": 1}
+_EXTENDED_MEDIA_SLOTS = {"images": 7, "videos": 2, "audios": 1}
 
 # How many of the editor's slots for a kind are the take's own fields rather
 # than extended_media rows: image slot 1 is image_path and audio slot 1 is
