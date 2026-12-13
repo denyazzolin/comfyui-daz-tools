@@ -389,6 +389,7 @@ app.registerExtension(buildWorkflowConfigExtension({
   extName:      'daz.workflowConfigMiniMaxH3',
   nodeDataName: 'WorkflowConfigMiniMaxH3',
   CLASS:        'm_h3',
+  imageDivisor: 32,
   PANEL_H: 717, NODE_W: 460, NODE_H: 929,
 
   keys: {

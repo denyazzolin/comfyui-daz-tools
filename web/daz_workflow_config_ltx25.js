@@ -301,6 +301,7 @@ app.registerExtension(buildWorkflowConfigExtension({
   extName:      'daz.workflowConfigLtx25',
   nodeDataName: 'WorkflowConfigLtx25',
   CLASS:        'ltx2.5',
+  imageDivisor: 32,
   PANEL_H: 740, NODE_W: 460, NODE_H: 952,
 
   keys: {

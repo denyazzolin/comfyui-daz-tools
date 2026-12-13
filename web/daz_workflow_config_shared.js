@@ -11,6 +11,8 @@ import { api } from '../../scripts/api.js'
 //   unetGgufFields: [{ select, checkbox }] — pairs whose select should swap
 //     between the 'diffusion_models' and 'unet_gguf' folder listings
 //   hideType, hideAudioPath, hideLorasBox, hideExtendedMedia, hideStateFilter
+//   imageDivisor: a loaded image whose width or height this does not divide is
+//     flagged in yellow on its slot button and its preview. Omit for no check
 //   durationModel: { toFrames(secs, fps), toSeconds(frames, fps) } — how the
 //     Duration (s) field maps to Total frames and back. Omit for the usual
 //     "duration * fps plus the first frame"
@@ -36,6 +38,7 @@ export function buildWorkflowConfigExtension(cfg) {
         hideLorasBox  = false,
         hideExtendedMedia = false,
         hideStateFilter   = false,
+        imageDivisor      = 0,
         renderDetailHtml:   renderDetailHtmlFn,
         updateOutputLabels: updateOutputLabelsFn,
         buildModelsHtml:    buildModelsHtmlFn,
@@ -445,9 +448,9 @@ export function buildWorkflowConfigExtension(cfg) {
       const emSlotBase = 'font-family:monospace;font-size:10px;padding:1px 7px;border-radius:3px;'
       const emSlotOn   = emSlotBase + 'cursor:pointer;border:1px solid #2a8050;background:#1a5c35;'
       const emSlotOff  = emSlotBase + 'cursor:pointer;border:1px solid #444;background:transparent;'
-      function emSlotStyle(selected, has) {
+      function emSlotStyle(selected, has, warn = false) {
         return (selected ? emSlotOn : emSlotOff) +
-               (!has ? 'color:#888' : selected ? 'color:#cde' : 'color:#8a8')
+               (!has ? 'color:#888' : warn ? 'color:#d8b13a' : selected ? 'color:#cde' : 'color:#8a8')
       }
       // The audio slots are all on screen at once, so their number is a label
       // and not a button — whether the slot is filled is all it has left to say.
@@ -1712,7 +1715,8 @@ export function buildWorkflowConfigExtension(cfg) {
         function syncSlots(kind) {
           qa(`[data-em-slot^="${kind}:"]`).forEach(b => {
             const n = Number(b.dataset.emSlot.split(':')[1])
-            b.setAttribute('style', emSlotStyle(n === active[kind], !!selOf(kind, n)?.value))
+            b.setAttribute('style', emSlotStyle(n === active[kind], !!selOf(kind, n)?.value,
+                                                kind === 'images' && offGrid(n)))
           })
         }
 
@@ -1729,10 +1733,20 @@ export function buildWorkflowConfigExtension(cfg) {
           return [el?.naturalWidth || 0, el?.naturalHeight || 0]
         }
 
+        // Whether an image slot holds a still the class's divisor does not fit.
+        // False until the still has decoded, and for a class with no divisor.
+        function offGrid(n) {
+          if (!imageDivisor || !selOf('images', n)?.value) return false
+          const [w, h] = slotSize('images', n)
+          return !!w && (w % imageDivisor !== 0 || h % imageDivisor !== 0)
+        }
+
         function syncImageSize() {
           const [w, h] = slotSize('images', active.images)
           const sz = q('#daz-em-images-size')
           if (sz) sz.textContent = w ? `${w} x ${h}` : '\u2014'
+          const grid = q('#daz-em-images-grid')
+          if (grid) grid.style.display = offGrid(active.images) ? '' : 'none'
         }
 
         // The size the slot on screen will come out at, under the pane's
@@ -2001,9 +2015,9 @@ export function buildWorkflowConfigExtension(cfg) {
         }
         // A still's size can only be read once the element has decoded, and the
         // slot that just loaded may not be the one on screen — syncImageSize
-        // asks the active slot either way.
+        // asks the active slot either way, and every button is recoloured.
         qa('[data-em-prev^="images:"] img').forEach(img =>
-          img.addEventListener('load', syncImageSize))
+          img.addEventListener('load', () => { syncSlots('images'); syncImageSize() }))
         ;['images', 'videos'].forEach(kind => {
           q(`#daz-em-${kind}-name`)?.addEventListener('input', () => {
             stashName(kind)
@@ -2787,6 +2801,9 @@ export function buildWorkflowConfigExtension(cfg) {
                 ${emImageLayers()}
                 <span id="daz-em-images-size" data-em-ctl="1"
                   style="${emCtlS};right:6px;top:6px;${emReadS}">\u2014</span>
+                ${imageDivisor ? `<span id="daz-em-images-grid" data-em-ctl="1"
+                  title="This image's width or height is not a multiple of ${imageDivisor}"
+                  style="${emCtlS};left:6px;top:6px;${emReadS};color:#d8b13a;display:none">not divisible by ${imageDivisor}</span>` : ''}
                 <span id="daz-em-images-resized" data-em-ctl="1"
                   title="The size this slot is resized to by the take's dimensions rule"
                   style="${emCtlS};right:6px;top:24px;${emReadS};${emResizeS}"></span>
