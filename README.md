@@ -232,6 +232,8 @@ Decoded frames are float32 RGB — about 12 bytes a pixel — so a decode also s
 
 **Reference media**, in the **Dimensions and More** box, names the one slot the rule *measures*. It lists every filled image and video slot, and the pick is on the slot: re-picking a file there keeps the rule measuring it, and clearing the slot clears the pick.
 
+On **LTX2.3**, **LTX2.5** and **MiniMax H3**, an image whose width or height is not a multiple of 32 is flagged in yellow: its slot number turns yellow, and while that slot is on screen its preview shows **not div by 32** in the upper left corner. The check is on the file's own size, so a slot marked **Resize** is flagged even when the scale rule would bring it to a multiple of 32. It is only a warning: the image still loads as it is.
+
 ##### A video's own audio
 
 Each video slot also hands on its own sound, on the Media Splitter's `audio_from_video1` and `audio_from_video2`. **Include audio**, beside **Resize** in the corner of the video preview, turns it on or off for that slot. For a clip with no audio track the checkbox reads **Include silence** instead, and the node outputs silence the length of the clip. Either way, an output that's wired always gets an audio, so the workflow doesn't need rewiring when a take swaps one clip for another.
