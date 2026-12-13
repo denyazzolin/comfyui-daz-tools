@@ -2050,8 +2050,11 @@ export function buildWorkflowConfigExtension(cfg) {
 
         // syncPane drops the mark when the slot it is on loses its file, and
         // the Dimensions box is named after that mark, so it is told either way.
+        // "force div by" was ticked for the file that was there, so any new
+        // file, or none, starts without it.
         for (let n = 1; n <= EM_SLOTS.images; n++) {
           selOf('images', n)?.addEventListener('change', e => {
+            store.images[n].force_div_by = false
             if (n > 1) showImage(n, e.target.value)
             syncPane('images')
             dimsCtl.refresh()
