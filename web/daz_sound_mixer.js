@@ -1271,6 +1271,7 @@ function openMixEditor(node) {
       src.fade_out_s = newOut
       refresh()
       persist()
+      renderTimeline() // the blocks draw the fades too
     }
 
     startNum.addEventListener("change", () => {
@@ -2508,6 +2509,15 @@ function openMixEditor(node) {
       // Its source file is missing: greyed out and pinned where it is, but
       // still selectable so it can be deleted.
       const missing = !!m?.missing
+      // Fades ramp from black at the block's edges; the grey outline keeps
+      // those edges visible, so a fade can't make the block look shorter.
+      const fadeInPct = Math.min(100, ((src.fade_in_s || 0) / cropDur) * 100)
+      const fadeOutPct = Math.max(fadeInPct, 100 - ((src.fade_out_s || 0) / cropDur) * 100)
+      // Not until the length is known: the 0.05s placeholder width would
+      // turn any fade into a black block.
+      const background = cropEnd > cropStart && (fadeInPct > 0 || fadeOutPct < 100)
+        ? `linear-gradient(to right, #000 0%, ${color} ${fadeInPct}%, ${color} ${fadeOutPct}%, #000 100%)`
+        : color
 
       const blockEl = document.createElement("div")
       blockEls.set(blk.id, blockEl)
@@ -2515,7 +2525,8 @@ function openMixEditor(node) {
       const label = `${src.label || src.filename} (${(blk.start_s || 0).toFixed(2)}s)`
       blockEl.style.cssText = `
         position:absolute; top:2px; bottom:2px; left:${(blk.start_s || 0) * ppS}px; width:${cropDur * ppS}px;
-        background:${color}; border-radius:3px; cursor:${missing ? "default" : "grab"}; overflow:hidden;
+        background:${background}; border-radius:3px; cursor:${missing ? "default" : "grab"}; overflow:hidden;
+        outline:${selected ? "none" : "1px solid #888"}; outline-offset:-1px;
         opacity:${missing ? 0.4 : 1};
         border:2px solid ${selected ? "#fff" : "transparent"}; box-sizing:border-box;
         font-size:10px; color:#111; padding:2px 4px; white-space:normal; overflow-wrap:break-word; line-height:1.2;
@@ -2524,7 +2535,10 @@ function openMixEditor(node) {
       blockEl.addEventListener("mousedown", (ev) => {
         if (selectedBlockId !== blk.id) {
           selectedBlockId = blk.id
-          for (const [bid, el] of blockEls) el.style.borderColor = bid === blk.id ? "#fff" : "transparent"
+          for (const [bid, el] of blockEls) {
+            el.style.borderColor = bid === blk.id ? "#fff" : "transparent"
+            el.style.outline = bid === blk.id ? "none" : "1px solid #888" // the white border replaces it
+          }
           renderButtonRow()
         }
         if (missing) return
