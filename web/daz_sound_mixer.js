@@ -46,6 +46,12 @@ function colorFor(source) {
   return COLORS[((i % COLORS.length) + COLORS.length) % COLORS.length]
 }
 
+// A sound's placement gain; 1.0 for sounds saved before it existed.
+function sourceGain(source) {
+  const g = Number(source?.gain)
+  return Number.isFinite(g) && g >= 0 ? g : 1.0
+}
+
 function shade(hex, factor) {
   const n = parseInt(hex.slice(1), 16)
   const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
@@ -892,6 +898,9 @@ function openMixEditor(node) {
       // fades instead of the crop. Persisted so it survives reopening; the
       // Python side ignores it.
       fade_mode: false,
+      // The gain a block of this sound starts with when placed; each block's
+      // own gain is what gets mixed, so changing this leaves placed ones alone.
+      gain: 1.0,
     }
     return id
   }
@@ -1074,8 +1083,27 @@ function openMixEditor(node) {
       persist()
       renderTimeline()
     })
+    const gainLbl = document.createElement("label")
+    gainLbl.style.cssText = "display:flex; align-items:center; gap:4px; flex:none; font-size:11px; color:#aaa;"
+    gainLbl.append("Gain:")
+    const gainInput = document.createElement("input")
+    gainInput.type = "number"
+    gainInput.step = "0.05"
+    gainInput.min = "0"
+    gainInput.value = String(sourceGain(src))
+    gainInput.disabled = !usable
+    gainInput.className = "daz-sm-num"
+    gainInput.style.cssText = "width:44px; box-sizing:border-box; font-size:11px; background:#1a1a1a; color:#ddd; border:1px solid #444; border-radius:3px; padding:2px 3px;"
+    gainInput.addEventListener("change", () => {
+      src.gain = Math.max(0, Number(gainInput.value))
+      if (!Number.isFinite(src.gain)) src.gain = 1.0
+      gainInput.value = String(src.gain)
+      persist()
+    })
+    gainLbl.appendChild(gainInput)
     labelRow.appendChild(swatch)
     labelRow.appendChild(labelInput)
+    labelRow.appendChild(gainLbl)
     el.appendChild(labelRow)
 
     const waveWrap = document.createElement("div")
@@ -1757,7 +1785,10 @@ function openMixEditor(node) {
       showError("Timeline is full (30 max).")
       return false
     }
-    state.blocks.push({ id: newId("b"), source: sourceId, row, start_s: Math.max(0, startS || 0), gain: 1.0 })
+    state.blocks.push({
+      id: newId("b"), source: sourceId, row, start_s: Math.max(0, startS || 0),
+      gain: sourceGain(state.sources[sourceId]),
+    })
     selectedBlockId = state.blocks[state.blocks.length - 1].id
     persist()
     renderTimeline()
@@ -1821,7 +1852,7 @@ function openMixEditor(node) {
       return
     }
     ids.forEach((id, i) => {
-      state.blocks.push({ id: newId("b"), source: id, row: free[i], start_s: 0, gain: 1.0 })
+      state.blocks.push({ id: newId("b"), source: id, row: free[i], start_s: 0, gain: sourceGain(state.sources[id]) })
     })
     persist()
     renderTimeline()
@@ -1889,6 +1920,7 @@ function openMixEditor(node) {
           fade_in_s: Number(s.fade_in_s) || 0,
           fade_out_s: Number(s.fade_out_s) || 0,
           fade_mode: !!s.fade_mode,
+          gain: sourceGain(s),
         }
       }),
       blocks: state.blocks.map((b) => ({
@@ -2109,6 +2141,7 @@ function openMixEditor(node) {
         fade_in_s: Math.max(0, Number(s.fade_in_s) || 0),
         fade_out_s: Math.max(0, Number(s.fade_out_s) || 0),
         fade_mode: !!s.fade_mode,
+        gain: sourceGain(s),
       }
     }
 

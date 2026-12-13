@@ -73,7 +73,11 @@
         // Editor-only: whether this box's waveform handles are currently
         // dragging the fades (true) or the crop (false). Has no effect on the
         // rendered audio; saved so the editor comes back as it was left.
-        "fade_mode": false
+        "fade_mode": false,
+
+        // Editor-only: the gain a new block of this sound is placed with.
+        // Only blocks[].gain is mixed. Missing = 1.0.
+        "gain": 1.0
       },
       {
         "id": "smf7c1d4e",
@@ -84,7 +88,8 @@
         "crop_end_s": 0.0, // 0 = uncropped, use the whole file
         "fade_in_s": 1.0,
         "fade_out_s": 1.0,
-        "fade_mode": true
+        "fade_mode": true,
+        "gain": 0.6
       }
     ],
 
