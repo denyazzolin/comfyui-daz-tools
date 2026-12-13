@@ -398,7 +398,7 @@ export function buildWorkflowConfigExtension(cfg) {
       // and handlers they have always had and the rest of the panel goes on
       // reading them. Every other slot is an extended_media row, numbered from
       // 1 there: EM_ROOT is the offset, so order = slot - EM_ROOT[kind].
-      const EM_SLOTS    = { images: 8, videos: 2, audios: 2 }
+      const EM_SLOTS    = { images: 8, videos: 2, audios: 3 }
       const EM_ROOT     = { images: 1, videos: 0, audios: 1 }
       const EM_PATH_KEY = { images: 'image_path', videos: 'video_path', audios: 'audio_path' }
       const EM_KINDS    = ['images', 'videos', 'audios']

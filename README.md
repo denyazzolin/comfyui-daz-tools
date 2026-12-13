@@ -220,7 +220,7 @@ Whenever the size comes from the reference the editor fills the boxes in and sho
 
 Beyond the single **Image** and **Audio** slots, a take can carry named extra media for workflows that need more than one reference — REF2VA on MiniMax H3, MSR on LTX2.3 and LTX2.5, first-frame/last-frame and multi-frame setups anywhere. The four video nodes carry the whole lot on one `extended_media` output; the **Image** node has none.
 
-A take has **8 image slots**, **2 video slots** and **2 audio slots**. Image slot 1 and audio slot 1 are the take's own **Image** and **Audio**; the rest are the extra ones. Those numbers are the ones the editor shows and the ones the Media Splitter's sockets carry — image slot 3 is always `image_3`, whatever else is filled.
+A take has **8 image slots**, **2 video slots** and **3 audio slots**. Image slot 1 and audio slot 1 are the take's own **Image** and **Audio**; the rest are the extra ones. Those numbers are the ones the editor shows and the ones the Media Splitter's sockets carry — image slot 3 is always `image_3`, whatever else is filled.
 
 A slot is a fixed position rather than a place in a list: filling or clearing one never shifts another, gaps are fine, and an empty slot simply outputs nothing. Each slot also carries a **name** of your own, written in the box beside its **clear** button — a label for you, which never renames a socket.
 
@@ -401,7 +401,7 @@ The **prompt editor for stacks** is the same full-screen editor used by the Work
 
 ### Media Splitter (`utils`)
 
-Unpacks the `extended_media` output of a WorkflowConfig node into one output per slot: `image_1`…`image_5` and `video_1`…`video_2` (IMAGE — a video slot is an image batch of its decoded frames), and `audio_1`…`audio_2` (AUDIO). After `preview` come `audio_from_video1` and `audio_from_video2` (AUDIO): each video slot's own sound, or silence for a clip with no track — see [A video's own audio](#a-videos-own-audio). Image slots 6 to 8 come last, as `image_6`…`image_8`, so that workflows saved before they were added keep their links. Slots the take left empty output nothing (`None`), and so does a video slot's audio with **Include audio** off.
+Unpacks the `extended_media` output of a WorkflowConfig node into one output per slot: `image_1`…`image_5` and `video_1`…`video_2` (IMAGE — a video slot is an image batch of its decoded frames), and `audio_1`…`audio_2` (AUDIO). After `preview` come `audio_from_video1` and `audio_from_video2` (AUDIO): each video slot's own sound, or silence for a clip with no track — see [A video's own audio](#a-videos-own-audio). Image slots 6 to 8 and audio slot 3 come last, as `image_6`…`image_8` and `audio_3`, so that workflows saved before they were added keep their links. Slots the take left empty output nothing (`None`), and so does a video slot's audio with **Include audio** off.
 
 The numbering is the editor's, so `image_1` and `audio_1` are the take's own reference image and audio — the same ones the WorkflowConfig node puts on its **image** and **audio** outputs, ridden along here so a workflow can take every slot off this node instead of reaching back for the first of each. They are handed on, not loaded again, so wiring both costs nothing. A take with no reference image or audio leaves those outputs empty like any other unfilled slot.
 
@@ -411,13 +411,13 @@ When an output that's wired comes out empty, the console names it and says why, 
 
 `preview` passes the `extended_media` input on unchanged, for wiring an [Extended Media Preview](#extended-media-preview-utils) next to the splitter. It keeps working when the splitter is bypassed. The slot outputs get no value then, so a node wired to one of them that requires its input stops the run with a missing-input error.
 
-A Media Splitter saved in a workflow before `preview`, the `audio_from_video` outputs or `image_6`…`image_8` were added doesn't show them, because ComfyUI rebuilds a loaded node's outputs from the workflow. Delete the node and add it again, then reconnect its links.
+A Media Splitter saved in a workflow before `preview`, the `audio_from_video` outputs, `image_6`…`image_8` or `audio_3` were added doesn't show them, because ComfyUI rebuilds a loaded node's outputs from the workflow. Delete the node and add it again, then reconnect its links.
 
 ---
 
 ### Extended Media Preview (`utils`)
 
-Shows what a WorkflowConfig node's `extended_media` output carries, inside the node: every loaded image, the first frame of every loaded video, and a box with a music note for every loaded audio, in that order. Each gets one square cell, up to three to a row, sized to fill the node however it's resized. Empty slots take no cell, so a take with just one extra image shows a single cell and a full one (8 images, 2 videos, 2 audios) a 3-wide grid four rows deep.
+Shows what a WorkflowConfig node's `extended_media` output carries, inside the node: every loaded image, the first frame of every loaded video, and a box with a music note for every loaded audio, in that order. Each gets one square cell, up to three to a row, sized to fill the node however it's resized. Empty slots take no cell, so a take with just one extra image shows a single cell and a full one (8 images, 2 videos, 3 audios) a 3-wide grid five rows deep.
 
 Images and frames keep their aspect ratio. Each cell shows the media's name top left (its file name when it has none), its width x height top right for images and videos, and **Image**, **Video** or **Audio** bottom left. The size is what the WorkflowConfig node outputs, so a slot marked for the dimensions rule shows its resized size, and a video's first frame is the first of its trimmed window. Nothing plays; the grid refreshes each time the workflow runs.
 
