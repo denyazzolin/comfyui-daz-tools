@@ -466,6 +466,8 @@ app.registerExtension({
         historyKey: () => `stack|${sw.value}|${seqRaw}`,
         defaultPromptType: DEFAULT_PROMPT_TYPE,
         stackMode: {
+          // Every class gets the Reference Images box, for now.
+          referenceImages: { slots: 8 },
           sequenceName: seqDetail.seq_name || '',
           prompts:      seqDetail.prompts || [],
           fps:          { value: liveFps() },

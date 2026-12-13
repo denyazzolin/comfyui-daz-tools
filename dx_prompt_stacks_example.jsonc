@@ -39,8 +39,9 @@
             }, // qualifiers; appended after the positive prompt
             "extended_media": { // images this prompt carries; holds only an "images" list
               // Each row is the same images object a WorkflowConfig take's extended_media holds - see
-              // dx_workflow_configs.example.jsonc: "order" is a slot number, "name" its label, "id" minted
-              // when a slot gains a file, plus "use_for_dim" and "force_div_by". Unknown keys are dropped.
+              // dx_workflow_configs.example.jsonc - one per filled slot of the editor's Reference Images box:
+              // "order" is the slot number (1-8), "name" its label, "id" minted when a slot gains a file.
+              // "use_for_dim" and "force_div_by" have no control there and stay false. Unknown keys are dropped.
               "images": [{"name":"first_frame", "order":1, "id":"3f7b1c8e24d0", "image_path":"C:/path/to/first_frame.png", "use_for_dim":false, "force_div_by":false}]
             }
           }
@@ -81,8 +82,9 @@
             }, // qualifiers; appended after the positive prompt
             "extended_media": { // images this prompt carries; holds only an "images" list
               // Each row is the same images object a WorkflowConfig take's extended_media holds - see
-              // dx_workflow_configs.example.jsonc: "order" is a slot number, "name" its label, "id" minted
-              // when a slot gains a file, plus "use_for_dim" and "force_div_by". Unknown keys are dropped.
+              // dx_workflow_configs.example.jsonc - one per filled slot of the editor's Reference Images box:
+              // "order" is the slot number (1-8), "name" its label, "id" minted when a slot gains a file.
+              // "use_for_dim" and "force_div_by" have no control there and stay false. Unknown keys are dropped.
               "images": []
             }
           }
@@ -123,8 +125,9 @@
             }, // qualifiers; appended after the positive prompt
             "extended_media": { // images this prompt carries; holds only an "images" list
               // Each row is the same images object a WorkflowConfig take's extended_media holds - see
-              // dx_workflow_configs.example.jsonc: "order" is a slot number, "name" its label, "id" minted
-              // when a slot gains a file, plus "use_for_dim" and "force_div_by". Unknown keys are dropped.
+              // dx_workflow_configs.example.jsonc - one per filled slot of the editor's Reference Images box:
+              // "order" is the slot number (1-8), "name" its label, "id" minted when a slot gains a file.
+              // "use_for_dim" and "force_div_by" have no control there and stay false. Unknown keys are dropped.
               "images": []
             }
           }

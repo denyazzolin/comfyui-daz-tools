@@ -13,6 +13,8 @@
 // historyKey names the take the editor is opened on, so its Undo history
 //   outlives the editor (a string, or a function returning one). In stack mode
 //   it names the sequence and each prompt slot's index is appended to it.
+// stackMode.referenceImages = { slots } adds a Reference Images box beside the
+//   editor, editing each prompt's extended_media.images (order = slot number).
 
 ;(function () {
   'use strict'
@@ -37,6 +39,44 @@
 
   // Max prompt slots in stack mode — mirrors PromptStackManager's MAX_PROMPTS.
   const MAX_STACK_PROMPTS = 12
+
+  // ── Reference Images box (stack mode) ─────────────────────────────────────
+  // Same look as the WorkflowConfig editor's "Reference Image and Audio" box,
+  // images pane only. The styles are copied from daz_workflow_config_shared.js.
+  const RI_COL_W   = 412   // that box's width: one of the WorkflowConfig editor's three columns
+  const RI_SEL     = 'flex:1;background:#111;color:#ddd;border:1px solid #555;border-radius:4px;' +
+                     'font-size:11px;font-family:monospace;padding:1px 3px;min-width:0'
+  const RI_UPLOAD  = 'font-family:monospace;font-size:11px;padding:2px 6px;background:#111;color:#ccc;' +
+                     'border:1px solid #555;border-radius:3px;cursor:pointer;white-space:nowrap;flex-shrink:0'
+  const RI_NAME    = 'background:#111;color:#ddd;border:1px solid #555;border-radius:3px;' +
+                     'font-size:11px;font-family:monospace;padding:1px 3px'
+  const RI_READ    = 'color:#aaa;font-size:11px;font-family:monospace;' +
+                     'background:rgba(0,0,0,0.55);padding:0 4px;border-radius:3px'
+  const RI_BOX     = 'position:relative;width:100%;height:170px;background:#2a2a2a;' +
+                     'border:1px solid #444;border-radius:3px;overflow:hidden'
+  const RI_LAYER   = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center'
+  const RI_CTL     = 'position:absolute;z-index:2'
+  const RI_CLEAR   = 'font-family:monospace;font-size:10px;padding:1px 7px;background:#111;color:#666;' +
+                     'border:1px solid #444;border-radius:3px;cursor:pointer'
+  const RI_SLOT_BASE = 'font-family:monospace;font-size:10px;padding:1px 7px;border-radius:3px;'
+  function riSlotStyle(selected, has) {
+    return RI_SLOT_BASE +
+      (selected ? 'cursor:pointer;border:1px solid #2a8050;background:#1a5c35;'
+                : 'cursor:pointer;border:1px solid #444;background:transparent;') +
+      (!has ? 'color:#888' : selected ? 'color:#cde' : 'color:#8a8')
+  }
+  const RI_EXT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp', '.avif', '.bmp', '.gif',
+                  '.tif', '.tiff', '.tga', '.exr', '.hdr', '.ico', '.ppm', '.pgm', '.psd']
+
+  // Same scheme as the WorkflowConfig editor's media ids: 12 hex characters.
+  function newMediaId() {
+    try {
+      const u = crypto?.randomUUID?.()
+      if (u) return u.replace(/-/g, '').slice(0, 12)
+    } catch (e) {}
+    return (Math.random().toString(36).slice(2) +
+            Date.now().toString(36)).replace(/[^a-z0-9]/g, '').slice(0, 12)
+  }
 
   // Undo history, per historyKey, for the life of the page: the prompt as it
   // was at each Save, oldest first, and a cursor on the one the take holds.
@@ -660,18 +700,220 @@
       'background:rgba(0,0,0,0.75);z-index:10000;' +
       'display:flex;align-items:center;justify-content:center')
 
+    // stackMode.referenceImages = { slots } puts a Reference Images box in a
+    // column of its own beside the editor. It is built once rather than in
+    // render(), which empties the editor column on every change.
+    const refImages = stackMode?.referenceImages
+      ? { slots: Math.max(1, parseInt(stackMode.referenceImages.slots) || 8) } : null
+    const frameCss = 'background:#1a1a1a;border:1px solid #444;border-radius:6px;' +
+      'font-family:monospace;font-size:12px;color:#ddd;'
+
     const panel = el('div',
-      'background:#1a1a1a;border:1px solid #444;border-radius:6px;' +
-      `width:${stackMode ? 816 : 640}px;max-height:97vh;overflow-y:auto;overflow-x:hidden;` +
-      'font-family:monospace;font-size:12px;color:#ddd;' +
+      (refImages ? 'flex:none;max-height:calc(97vh - 2px);' : frameCss + 'max-height:97vh;') +
+      `width:${stackMode ? 816 : 640}px;overflow-y:auto;overflow-x:hidden;` +
       'display:flex;flex-direction:column')
 
-    _overlay.appendChild(panel)
+    let mediaCol = null
+    if (refImages) {
+      const shell = el('div', frameCss + 'display:flex;max-height:97vh;overflow:hidden')
+      mediaCol = el('div',
+        `flex:none;width:${RI_COL_W + 20}px;box-sizing:border-box;padding:10px;` +
+        'max-height:calc(97vh - 2px);overflow-y:auto;overflow-x:hidden')
+      shell.append(panel, el('div', 'flex:none;width:1px;background:#54af7b;margin:10px 0'), mediaCol)
+      shell.addEventListener('click', e => e.stopPropagation())
+      _overlay.appendChild(shell)
+    } else {
+      _overlay.appendChild(panel)
+    }
     document.body.appendChild(_overlay)
     panel.addEventListener('click', e => e.stopPropagation())
     // Typing and the clear/default buttons don't re-render, so Undo's state
     // follows the field handlers, which run before these do.
     for (const ev of ['input', 'change', 'click']) panel.addEventListener(ev, () => updateUndoBtn())
+
+    // ── Reference Images box ──────────────────────────────────────────────
+    // Each prompt's extended_media.images rows, one per filled slot, with
+    // order = the slot number. The controls are only a view: they are repainted
+    // from the active prompt's rows, and every pick writes straight back into
+    // them, so switching prompts needs no stashing and Cancel drops it all
+    // with the rest of the editor's copy.
+    let riFiles   = []
+    let riFilesV  = 0      // bumped on every listing, so the picker knows to refill
+    let riSlot    = 1
+    let riShownEm = null   // the extended_media block last painted
+
+    function riList() {
+      const p = prompts[activeIdx]
+      if (!p.extended_media || typeof p.extended_media !== 'object') p.extended_media = { images: [] }
+      if (!Array.isArray(p.extended_media.images)) p.extended_media.images = []
+      return p.extended_media.images
+    }
+    const riRow  = n => riList().find(r => r && Number(r.order) === n)
+    const riFile = n => String(riRow(n)?.image_path || '')
+
+    // A filled slot keeps its row (and its id) through a re-pick; a new file
+    // starts without "force div by", as it does in the WorkflowConfig editor.
+    // An emptied slot loses its row entirely.
+    function riPut(list, slot, file) {
+      const i = list.findIndex(r => r && Number(r.order) === slot)
+      if (!file) {
+        if (i >= 0) list.splice(i, 1)
+      } else if (i >= 0) {
+        const r = list[i]
+        if (r.image_path !== file) { r.image_path = file; r.force_div_by = false }
+        if (!r.id) r.id = newMediaId()
+      } else {
+        list.push({ name: '', id: newMediaId(), order: slot, image_path: file,
+                    use_for_dim: false, force_div_by: false })
+        list.sort((a, b) => Number(a.order) - Number(b.order))
+      }
+    }
+
+    async function riLoadFiles() {
+      try {
+        const r = await fetch('/daz/folder-files?folder=input')
+        const files = r.ok ? await r.json() : []
+        riFiles = Array.isArray(files) ? files : []
+      } catch (e) {
+        riFiles = []
+      }
+      riFilesV++
+    }
+
+    function riPaint() {
+      if (!mediaCol || !prompts[activeIdx]) return
+      const q = s => mediaCol.querySelector(s)
+      riList()
+      // A different prompt opens on its first slot.
+      if (prompts[activeIdx].extended_media !== riShownEm) {
+        riShownEm = prompts[activeIdx].extended_media
+        riSlot    = 1
+      }
+      mediaCol.querySelectorAll('[data-ri-slot]').forEach(b => {
+        const n = Number(b.dataset.riSlot)
+        b.setAttribute('style', riSlotStyle(n === riSlot, !!riFile(n)))
+      })
+      const file = riFile(riSlot)
+
+      // Refilled only when the listing or the file changed. The file on the
+      // slot is listed even when the folder no longer has it, so a prompt
+      // never loses it just by being shown.
+      const sel = q('#pe-ri-sel')
+      const key = `${riFilesV}|${file}`
+      if (sel && sel.dataset.key !== key) {
+        const files = riFiles.filter(f => RI_EXT.some(e => f.toLowerCase().endsWith(e)))
+        if (file && !files.includes(file)) files.unshift(file)
+        sel.innerHTML = '<option value="">— no image —</option>' +
+          files.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join('')
+        sel.dataset.key = key
+      }
+      if (sel) sel.value = file
+
+      const img = q('#pe-ri-img')
+      const src = file ? `/view?filename=${encodeURIComponent(file)}&type=input` : ''
+      if (img && (img.getAttribute('src') || '') !== src) {
+        if (src) img.src = src
+        else img.removeAttribute('src')
+      }
+      if (img) img.style.display = file ? 'block' : 'none'
+      const ph = q('#pe-ri-ph')
+      if (ph) ph.style.display = file ? 'none' : ''
+      riPaintSize()
+
+      const nm = q('#pe-ri-name')
+      if (nm) {
+        nm.value    = riRow(riSlot)?.name || ''
+        nm.disabled = !file
+      }
+    }
+
+    // The still's own size, read off the element once it has decoded.
+    function riPaintSize() {
+      const img = mediaCol?.querySelector('#pe-ri-img')
+      const sz  = mediaCol?.querySelector('#pe-ri-size')
+      if (!img || !sz) return
+      const ok = riFile(riSlot) && img.getAttribute('src') && img.complete && img.naturalWidth
+      sz.textContent = ok ? `${img.naturalWidth} x ${img.naturalHeight}` : '—'
+    }
+
+    if (mediaCol) {
+      let slotBtns = ''
+      for (let n = 1; n <= refImages.slots; n++) {
+        slotBtns += `<button type="button" data-ri-slot="${n}" style="${riSlotStyle(false, false)}">${n}</button>`
+      }
+      mediaCol.innerHTML = `
+        <fieldset style="border:1px solid #444;border-radius:4px;padding:7px 8px;margin:0;min-width:0;box-sizing:border-box;overflow:hidden">
+          <legend style="color:#888;font-size:11px;padding:0 5px;font-family:monospace">Reference Images</legend>
+          <div style="display:flex;gap:4px;align-items:center;margin-bottom:6px">
+            <div style="display:flex;gap:2px;flex-shrink:0">${slotBtns}</div>
+            <select id="pe-ri-sel" style="${RI_SEL}"></select>
+            <button id="pe-ri-upload" style="${RI_UPLOAD}">Upload…</button>
+            <input id="pe-ri-upload-input" type="file" accept="image/*" style="display:none">
+          </div>
+          <div style="${RI_BOX}">
+            <div style="${RI_LAYER}">
+              <img id="pe-ri-img" style="display:none;width:100%;height:100%;object-fit:contain">
+              <span id="pe-ri-ph" style="color:#555;font-size:11px">Image preview here</span>
+            </div>
+            <span id="pe-ri-size" style="${RI_CTL};right:6px;top:6px;${RI_READ}">—</span>
+            <input id="pe-ri-name" type="text" maxlength="40" placeholder="name"
+              title="A label for this slot, carried with the file"
+              style="${RI_CTL};right:54px;bottom:6px;width:66px;${RI_NAME}">
+            <button id="pe-ri-clear" style="${RI_CTL};right:6px;bottom:6px;${RI_CLEAR}">clear</button>
+          </div>
+          <div id="pe-ri-err" style="color:#f88;font-size:11px;margin-top:4px;min-height:0"></div>
+        </fieldset>`
+
+      const q = s => mediaCol.querySelector(s)
+      mediaCol.querySelectorAll('[data-ri-slot]').forEach(b => b.addEventListener('click', () => {
+        riSlot = Number(b.dataset.riSlot)
+        riPaint()
+      }))
+      q('#pe-ri-sel').addEventListener('change', e => {
+        riPut(riList(), riSlot, e.target.value)
+        riPaint()
+      })
+      q('#pe-ri-clear').addEventListener('click', () => {
+        riPut(riList(), riSlot, '')
+        riPaint()
+      })
+      q('#pe-ri-name').addEventListener('input', e => {
+        const r = riRow(riSlot)
+        if (r) r.name = e.target.value
+      })
+      q('#pe-ri-img').addEventListener('load', riPaintSize)
+      q('#pe-ri-upload').addEventListener('click', () => q('#pe-ri-upload-input').click())
+      q('#pe-ri-upload-input').addEventListener('change', async e => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (!f) return
+        // The slot the upload was started on, even if another prompt or slot
+        // is on screen by the time it lands.
+        const list = riList()
+        const slot = riSlot
+        const btn  = q('#pe-ri-upload')
+        const err  = q('#pe-ri-err')
+        btn.textContent = 'Uploading…'
+        btn.disabled    = true
+        err.textContent = ''
+        try {
+          const fd = new FormData()
+          fd.append('image', f)
+          fd.append('type', 'input')
+          const r = await fetch('/upload/image', { method: 'POST', body: fd })
+          if (!r.ok) throw new Error(r.statusText)
+          const name = (await r.json()).name
+          await riLoadFiles()
+          riPut(list, slot, name)
+        } catch (ex) {
+          err.textContent = `Upload failed: ${ex.message || ex}`
+        }
+        btn.textContent = 'Upload…'
+        btn.disabled    = false
+        riPaint()
+      })
+      riLoadFiles().then(riPaint)
+    }
 
     // ── State helpers ─────────────────────────────────────────────────────
 
@@ -1577,6 +1819,8 @@
       footer.querySelector('#pe-show-full').addEventListener('click', () => specialPastePopup(fullPromptText(), false, true))
       footer.querySelector('#pe-cancel').addEventListener('click', () => doCancel())
       footer.querySelector('#pe-ok').addEventListener('click',     () => doSave())
+      // A prompt switch, add, delete or new sequence all come through here.
+      riPaint()
     }
 
     // ── Actions ───────────────────────────────────────────────────────────
