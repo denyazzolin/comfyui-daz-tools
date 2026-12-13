@@ -305,6 +305,7 @@ app.registerExtension(buildWorkflowConfigExtension({
   extName:      'daz.workflowConfigWan22',
   nodeDataName: 'WorkflowConfigWan22',
   CLASS:        'Wan2.2',
+  imageDivisor: 16,
   PANEL_H: 740, NODE_W: 460, NODE_H: 952,
 
   keys: {

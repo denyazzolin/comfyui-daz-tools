@@ -24,10 +24,11 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
-> **What's new in v5.4**
+> **What's new in v5.5**
 >
-> - **Know which take is rendering.** While a workflow runs, the node shows the take it is generating, right below the Prompt Editor button.
-> - **Remember what you just made.** When the run ends, that line switches to the last take you ran, so you can browse other takes in the dropdowns and still know which one produced the result on screen.
+> - **More reference media.** A take now holds up to 8 images and 3 audio clips.
+> - **Spot images the model can't use as they are.** On the WAN, LTX and MiniMax H3 editors, an image whose width or height isn't a multiple of the model's size step (16 for WAN, 32 for LTX and H3) gets a yellow slot number and a "not div by" note.
+> - **Fix them with one tick.** Tick **force div by** on a flagged image and it is scaled down to the nearest size that fits, keeping its shape, with the new size shown under the original. If the image is also resized by the take's scale rule, both happen in one step, so it is only resampled once.
 
 These nodes let you store named workflow configurations **"scenes"** — models, prompts, dimensions, LoRAs, and sampling parameters — and switch between them using a dropdown. When you select a scene, the node loads all the models, vae, loras, etc and sends every value downstream automatically for you to wire to your ComfyUI workflows. There is no need to rewire anything when switching between scenes in a given workflow.
 
@@ -220,7 +221,7 @@ Whenever the size comes from the reference the editor fills the boxes in and sho
 
 Beyond the single **Image** and **Audio** slots, a take can carry named extra media for workflows that need more than one reference — REF2VA on MiniMax H3, MSR on LTX2.3 and LTX2.5, first-frame/last-frame and multi-frame setups anywhere. The four video nodes carry the whole lot on one `extended_media` output; the **Image** node has none.
 
-A take has **5 image slots**, **2 video slots** and **2 audio slots**. Image slot 1 and audio slot 1 are the take's own **Image** and **Audio**; the rest are the extra ones. Those numbers are the ones the editor shows and the ones the Media Splitter's sockets carry — image slot 3 is always `image_3`, whatever else is filled.
+A take has **8 image slots**, **2 video slots** and **3 audio slots**. Image slot 1 and audio slot 1 are the take's own **Image** and **Audio**; the rest are the extra ones. Those numbers are the ones the editor shows and the ones the Media Splitter's sockets carry — image slot 3 is always `image_3`, whatever else is filled.
 
 A slot is a fixed position rather than a place in a list: filling or clearing one never shifts another, gaps are fine, and an empty slot simply outputs nothing. Each slot also carries a **name** of your own, written in the box beside its **clear** button — a label for you, which never renames a socket.
 
@@ -231,6 +232,10 @@ Decoded frames are float32 RGB — about 12 bytes a pixel — so a decode also s
 **Resize**, the checkbox in the corner of an image or video preview, marks that slot for the take's scale rule — see [Dimensions and scaling](#dimensions-and-scaling). Any number of slots may be marked, the take's own reference image included.
 
 **Reference media**, in the **Dimensions and More** box, names the one slot the rule *measures*. It lists every filled image and video slot, and the pick is on the slot: re-picking a file there keeps the rule measuring it, and clearing the slot clears the pick.
+
+Each video node has a divisor of its own for images: **32** on **LTX2.3**, **LTX2.5** and **MiniMax H3**, **16** on **WAN2.2**. An image whose width or height is not a multiple of it is flagged in yellow: its slot number turns yellow, and while that slot is on screen its preview shows **not div by 32** (or **16**) in the upper left corner. The check is on the file's own size, so a slot marked **Resize** is flagged even when the scale rule would bring it to a multiple.
+
+A flagged slot also gets a **force div by 32** (or **16**) checkbox, just above **Resize**. Ticked, the image is scaled down, both sides together, to the nearest smaller size whose width and height are both multiples of the divisor and whose shape is closest to its own (within 10% of its size); the few pixels the shape is off by are cropped from the centre rather than stretched; the flag and the yellow slot number go away, and the size it will come out at shows in yellow under its own. On a slot also marked **Resize**, the scale rule works from that forced size instead of the file's, and its result is rounded to a multiple of both the divisor and the one picked beside **sizing** — so the image is resampled only once, straight to its final size. **Fit** has a box of its own to fill, so it ignores the forced size. A forced image picked as **Reference media** is measured at its forced size too. Left unticked, it is only a warning: the image loads as it is.
 
 ##### A video's own audio
 
@@ -401,7 +406,7 @@ The **prompt editor for stacks** is the same full-screen editor used by the Work
 
 ### Media Splitter (`utils`)
 
-Unpacks the `extended_media` output of a WorkflowConfig node into one output per slot: `image_1`…`image_5` and `video_1`…`video_2` (IMAGE — a video slot is an image batch of its decoded frames), and `audio_1`…`audio_2` (AUDIO). After `preview` come `audio_from_video1` and `audio_from_video2` (AUDIO): each video slot's own sound, or silence for a clip with no track — see [A video's own audio](#a-videos-own-audio). Slots the take left empty output nothing (`None`), and so does a video slot's audio with **Include audio** off.
+Unpacks the `extended_media` output of a WorkflowConfig node into one output per slot: `image_1`…`image_5` and `video_1`…`video_2` (IMAGE — a video slot is an image batch of its decoded frames), and `audio_1`…`audio_2` (AUDIO). After `preview` come `audio_from_video1` and `audio_from_video2` (AUDIO): each video slot's own sound, or silence for a clip with no track — see [A video's own audio](#a-videos-own-audio). Image slots 6 to 8 and audio slot 3 come last, as `image_6`…`image_8` and `audio_3`, so that workflows saved before they were added keep their links. Slots the take left empty output nothing (`None`), and so does a video slot's audio with **Include audio** off.
 
 The numbering is the editor's, so `image_1` and `audio_1` are the take's own reference image and audio — the same ones the WorkflowConfig node puts on its **image** and **audio** outputs, ridden along here so a workflow can take every slot off this node instead of reaching back for the first of each. They are handed on, not loaded again, so wiring both costs nothing. A take with no reference image or audio leaves those outputs empty like any other unfilled slot.
 
@@ -411,13 +416,13 @@ When an output that's wired comes out empty, the console names it and says why, 
 
 `preview` passes the `extended_media` input on unchanged, for wiring an [Extended Media Preview](#extended-media-preview-utils) next to the splitter. It keeps working when the splitter is bypassed. The slot outputs get no value then, so a node wired to one of them that requires its input stops the run with a missing-input error.
 
-A Media Splitter saved in a workflow before `preview` or the `audio_from_video` outputs were added doesn't show them, because ComfyUI rebuilds a loaded node's outputs from the workflow. Delete the node and add it again, then reconnect its links.
+A Media Splitter saved in a workflow before `preview`, the `audio_from_video` outputs, `image_6`…`image_8` or `audio_3` were added doesn't show them, because ComfyUI rebuilds a loaded node's outputs from the workflow. Delete the node and add it again, then reconnect its links.
 
 ---
 
 ### Extended Media Preview (`utils`)
 
-Shows what a WorkflowConfig node's `extended_media` output carries, inside the node: every loaded image, the first frame of every loaded video, and a box with a music note for every loaded audio, in that order. Each gets one square cell, up to three to a row, sized to fill the node however it's resized. Empty slots take no cell, so a take with just one extra image shows a single cell and a full one (5 images, 2 videos, 2 audios) a 3-wide grid three rows deep.
+Shows what a WorkflowConfig node's `extended_media` output carries, inside the node: every loaded image, the first frame of every loaded video, and a box with a music note for every loaded audio, in that order. Each gets one square cell, up to three to a row, sized to fill the node however it's resized. Empty slots take no cell, so a take with just one extra image shows a single cell and a full one (8 images, 2 videos, 3 audios) a 3-wide grid five rows deep.
 
 Images and frames keep their aspect ratio. Each cell shows the media's name top left (its file name when it has none), its width x height top right for images and videos, and **Image**, **Video** or **Audio** bottom left. The size is what the WorkflowConfig node outputs, so a slot marked for the dimensions rule shows its resized size, and a video's first frame is the first of its trimmed window. Nothing plays; the grid refreshes each time the workflow runs.
 

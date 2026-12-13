@@ -27,6 +27,8 @@ except Exception:
     pass
 
 _CLASS       = "Wan2.2"
+# What a still marked force_div_by is cut down to a multiple of.
+_DIV_BY      = 16
 _NO_CONFIGS  = "(no configs)"
 _FILE_DEFAULT = "(default)"
 
@@ -331,7 +333,8 @@ class WorkflowConfigWan22:
         )
 
         ref_image, out_width, out_height = resolve_dimensions(
-            active_set, _load_image(_get_path(active_set.get("image_path"))), "WorkflowConfigWan22")
+            active_set, _load_image(_get_path(active_set.get("image_path"))), "WorkflowConfigWan22",
+            _DIV_BY)
         # Held rather than loaded inline in the tuple: extended_media carries
         # this same audio as its slot 0, and it is loaded once for both.
         ref_audio = _load_audio(_get_path(active_set.get("audio_path")))
@@ -371,7 +374,8 @@ class WorkflowConfigWan22:
             _get_flag_value(active_set.get("flags", {}).get("flag_3")),
             _get_custom_value(active_set.get("custom", {}).get("param_1")),
             _get_custom_value(active_set.get("custom", {}).get("param_2")),
-            resolve_extended_media(active_set, "WorkflowConfigWan22", ref_image, ref_audio),
+            resolve_extended_media(active_set, "WorkflowConfigWan22", ref_image, ref_audio,
+                                   div_by=_DIV_BY),
         )
         # The warnings go to the panel, which shows them under its buttons.
         return {"ui": {"daz_warnings": warnings}, "result": result}
