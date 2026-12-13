@@ -65,7 +65,7 @@ if os.path.exists(_OLD_CONFIG_FILE) and not os.path.exists(CONFIG_FILE):
     except Exception as _e:
         print(f"[DAZ TOOLS] WorkflowConfig: could not migrate dx_workflow_configs.json — {_e}")
 
-CURRENT_SCHEMA = 17
+CURRENT_SCHEMA = 18
 _META_KEY      = "_meta"
 
 # Filenames in _MGR_DIR that match the "dx_*.json" WorkflowConfig pattern but
@@ -628,6 +628,10 @@ def _coerce_media_item(kind: str, val) -> dict:
         # carry it, and each is scaled by its own size — what the rule measures
         # is dim_reference's business, not this flag's.
         item["use_for_dim"] = bool(src.get("use_for_dim", False))
+    if kind == "images":
+        # Whether this still is first cut down to the node's own divisor — see
+        # _apply_dim_rule. The divisor is the class's, not the take's.
+        item["force_div_by"] = bool(src.get("force_div_by", False))
     return item
 
 
@@ -689,6 +693,14 @@ def _snap_dim(v: float, div: int) -> int:
     return max(div, (n // div) * div)
 
 
+def _dim_step(div: int, force: int) -> int:
+    """What the rule snaps to for a still that is also forced to a multiple of
+    force: a multiple of both, so the one resize lands on a size each accepts."""
+    if div <= 0 or force <= 0:
+        return max(div, force, 0)
+    return math.lcm(div, force)
+
+
 def _scale_image(image, width: int, height: int, crop: str, node_name: str):
     """Resize an NHWC image batch with lanczos. crop 'center' cover-scales and
     centre-crops to the target aspect; 'disabled' stretches to fit exactly.
@@ -718,7 +730,7 @@ def _tensor_size(image) -> tuple:
 
 
 def _media_by_id(active_set: dict, media_id: str):
-    """The media in a set carrying this id, as (kind, path), or None.
+    """The media in a set carrying this id, as (kind, path, force_div_by), or None.
 
     The take's own image_path counts as an image, the same way the editor counts
     it as image slot 1. Rows the editor never shows are searched too: an id is
@@ -727,17 +739,21 @@ def _media_by_id(active_set: dict, media_id: str):
     """
     img = active_set.get("image_path")
     if isinstance(img, dict) and str(img.get("id") or "") == media_id:
-        return "images", _get_path(img)
+        return "images", _get_path(img), bool(img.get("force_div_by", False))
     block = _coerce_extended_media(active_set.get("extended_media"))
     for kind in ("images", "videos"):
         for item in block[kind]:
             if item["id"] == media_id:
-                return kind, item[_MEDIA_PATH_KEYS[kind]]
+                return (kind, item[_MEDIA_PATH_KEYS[kind]],
+                        item.get("force_div_by", False))
     return None
 
 
-def _dim_reference_size(active_set: dict, node_name: str) -> tuple:
-    """(width, height) of the media the dimensions block measures against.
+def _dim_reference_size(active_set: dict, node_name: str, div_by: int = 0) -> tuple:
+    """(width, height, forced) of the media the dimensions block measures against.
+
+    A still marked force_div_by is measured at the size it is forced down to,
+    since that is the size it goes on to be scaled from; forced says so.
 
     Read off the file rather than off any tensor the node happens to be holding:
     the reference may be a slot this node never loads, and the reference image it
@@ -748,30 +764,33 @@ def _dim_reference_size(active_set: dict, node_name: str) -> tuple:
     """
     ref = _get_dimensions(active_set)["dim_reference"]
     if not ref:
-        return 0, 0
+        return 0, 0, False
     found = _media_by_id(active_set, ref)
     if found is None:
-        return 0, 0
-    kind, path = found
+        return 0, 0, False
+    kind, path, forced = found
     if not path:
-        return 0, 0
+        return 0, 0, False
     prefix = f"{node_name}: dimensions reference"
     try:
         full = _resolve_media_path(path, prefix)
         if kind == "images":
             from PIL import Image
             with Image.open(full) as im:
-                return int(im.width), int(im.height)
+                w, h = int(im.width), int(im.height)
+            if forced and div_by > 0 and w and h:
+                return _snap_dim(w, div_by), _snap_dim(h, div_by), True
+            return w, h, False
         from .video_utils import probe_video_file
         info = probe_video_file(full, prefix)
-        return int(info.get("width") or 0), int(info.get("height") or 0)
+        return int(info.get("width") or 0), int(info.get("height") or 0), False
     except Exception as e:
         print(f"[DAZ TOOLS] {prefix}: could not measure '{path}' — "
               f"falling back to the stored size ({e})")
-        return 0, 0
+        return 0, 0, False
 
 
-def _dim_plan(active_set: dict, node_name: str) -> tuple:
+def _dim_plan(active_set: dict, node_name: str, div_by: int = 0) -> tuple:
     """A set's dimensions block resolved once, as (mode, value, width, height, div).
 
     width and height are what the node reports. The mode travels with them
@@ -803,6 +822,11 @@ def _dim_plan(active_set: dict, node_name: str) -> tuple:
 
     The stored width/height are never rewritten from here. They are the input to
     the rule, so scaling them in place would compound on every run.
+
+    div_by is the node's own divisor for stills marked force_div_by. A forced
+    reference is measured at its forced size, and a size computed from it is
+    snapped to a multiple of both divisors — the same step _apply_dim_rule takes
+    for that still, so what is reported is what it comes out at.
     """
     dims   = _get_dimensions(active_set)
     mode   = dims["scale"]["mode"]
@@ -810,11 +834,14 @@ def _dim_plan(active_set: dict, node_name: str) -> tuple:
     div    = dims["scale"]["div"]
     width  = _get_int(active_set.get("width"))
     height = _get_int(active_set.get("height"))
-    rw, rh = _dim_reference_size(active_set, node_name)
+    rw, rh, forced = _dim_reference_size(active_set, node_name, div_by)
+    ref_step = _dim_step(div, div_by) if forced else div
+    step     = div
 
     if dims["use_image"]:
         if rw > 0 and rh > 0:
             width, height = rw, rh
+            step = ref_step
             if mode not in _DIM_USE_IMAGE_MODES:
                 mode = "none"
         else:
@@ -825,8 +852,8 @@ def _dim_plan(active_set: dict, node_name: str) -> tuple:
             print(f"[DAZ TOOLS] {node_name}: scale factor {value} is not positive — "
                   f"leaving the size and the media alone")
             return "none", value, width, height, div
-        return (mode, value, _snap_dim(width * value, div),
-                _snap_dim(height * value, div), div)
+        return (mode, value, _snap_dim(width * value, step),
+                _snap_dim(height * value, step), div)
 
     if mode == "longest":
         target = int(value)
@@ -836,7 +863,8 @@ def _dim_plan(active_set: dict, node_name: str) -> tuple:
             return "none", value, width, height, div
         if rw > 0 and rh > 0:
             factor = target / max(rw, rh)
-            width, height = _snap_dim(rw * factor, div), _snap_dim(rh * factor, div)
+            width, height = (_snap_dim(rw * factor, ref_step),
+                             _snap_dim(rh * factor, ref_step))
         elif max(width, height) > 0:
             factor = target / max(width, height)
             width, height = (_snap_dim(width * factor, div),
@@ -846,41 +874,51 @@ def _dim_plan(active_set: dict, node_name: str) -> tuple:
     return mode, value, width, height, div
 
 
-def _apply_dim_rule(image, plan: tuple, node_name: str):
-    """Resize one media by a resolved plan, against its own size."""
+def _apply_dim_rule(image, plan: tuple, node_name: str, force: int = 0):
+    """Resize one media by a resolved plan, against its own size.
+
+    force is the node's divisor for a still marked force_div_by, 0 otherwise. Its
+    size is first cut down to a multiple of it, and the rule then works from that
+    size, snapping to a multiple of both divisors. Only the arithmetic is done
+    in two steps: the image is resampled once, straight to where it ends up.
+    'fit' has a target of its own, so it ignores force.
+    """
     mode, value, width, height, div = plan
     iw, ih = _tensor_size(image)
-    if mode == "none" or not iw or not ih:
+    if not iw or not ih:
         return image
-
-    if mode == "factor":
-        return _scale_image(image, _snap_dim(iw * value, div),
-                            _snap_dim(ih * value, div), "disabled", node_name)
-
-    if mode == "longest":
-        factor = int(value) / max(iw, ih)
-        return _scale_image(image, _snap_dim(iw * factor, div),
-                            _snap_dim(ih * factor, div), "disabled", node_name)
 
     if mode == "fit" and width > 0 and height > 0:
         crop = "disabled" if (iw < width and ih < height) else "center"
         return _scale_image(image, width, height, crop, node_name)
 
-    return image
+    w, h = (_snap_dim(iw, force), _snap_dim(ih, force)) if force > 0 else (iw, ih)
+    step = _dim_step(div, force)
+    if mode == "factor":
+        w, h = _snap_dim(w * value, step), _snap_dim(h * value, step)
+    elif mode == "longest":
+        factor = int(value) / max(w, h)
+        w, h = _snap_dim(w * factor, step), _snap_dim(h * factor, step)
+
+    if (w, h) == (iw, ih):
+        return image
+    return _scale_image(image, w, h, "disabled", node_name)
 
 
-def resolve_dimensions(active_set: dict, image, node_name: str):
+def resolve_dimensions(active_set: dict, image, node_name: str, div_by: int = 0):
     """Apply a set's dimensions block to the reference image, returning
     (image, width, height).
 
     The size the node reports is the plan's; the image itself is resized only if
     it is one of the media marked use_for_dim, which is now a per-slot choice
     rather than a property of the reference image. See _dim_plan for the rules.
+    div_by is the node's divisor for force_div_by.
     """
-    plan = _dim_plan(active_set, node_name)
+    plan = _dim_plan(active_set, node_name, div_by)
     img  = active_set.get("image_path")
-    if isinstance(img, dict) and img.get("use_for_dim"):
-        image = _apply_dim_rule(image, plan, node_name)
+    if isinstance(img, dict):
+        image = _apply_media_resize(image, bool(img.get("use_for_dim")), plan, node_name,
+                                    div_by if img.get("force_div_by") else 0)
     return image, plan[2], plan[3]
 
 
@@ -909,15 +947,20 @@ def _load_media_image(full_path: str):
     return torch.from_numpy(arr)[None,]
 
 
-def _apply_media_resize(image, marked: bool, plan: tuple, node_name: str):
+def _apply_media_resize(image, marked: bool, plan: tuple, node_name: str, force: int = 0):
     """Scale one extended media by the take's dimensions rule, if it asked to be.
 
     Stills only. A clip is scaled inside its decode instead, a chunk at a time,
     so that it never exists whole at its source resolution; the rule below is
     what gets handed down there. An unmarked slot is handed straight back — the
-    flag on the row is the whole of the decision.
+    flag on the row is the whole of the decision — unless force asks for it to
+    be cut down to that divisor, which it then is, with the rule left out.
     """
-    return _apply_dim_rule(image, plan, node_name) if marked else image
+    if marked:
+        return _apply_dim_rule(image, plan, node_name, force)
+    if force > 0:
+        return _apply_dim_rule(image, ("none",) + tuple(plan[1:]), node_name, force)
+    return image
 
 
 def _get_media_name(value) -> str:
@@ -1020,7 +1063,8 @@ def _video_audio(full: str, src: str, start_frame: int, frames: int, fps: float,
 
 
 def resolve_extended_media(active_set: dict, node_name: str,
-                           root_image=None, root_audio=None, audio_grid=None) -> dict:
+                           root_image=None, root_audio=None, audio_grid=None,
+                           div_by: int = 0) -> dict:
     """Load a take's extended_media into decoded, slot-numbered lists.
 
     Only the editor's slots are read. A row with an out-of-range order, an order
@@ -1038,13 +1082,15 @@ def resolve_extended_media(active_set: dict, node_name: str,
     Every video slot set to include its audio carries it under "audio", fitted
     to that slot's decoded frames; audio_grid is the node's own rule for it, see
     _fit_audio_to_video. A slot set not to carries None there.
+
+    div_by is the node's divisor for the stills marked force_div_by.
     """
     block  = _coerce_extended_media(active_set.get("extended_media"))
     result: dict = {kind: [] for kind in _EXTENDED_MEDIA_KEYS}
     # Worked out once for the whole take: every marked slot is scaled by the same
     # rule, each against its own size. Read from the files rather than from
     # root_image, which the caller has already had resized by resolve_dimensions.
-    plan = _dim_plan(active_set, node_name)
+    plan = _dim_plan(active_set, node_name, div_by)
 
     # These two carry a name of their own, beside their path, the way an
     # extended row does. Nothing in the editor writes it yet, so it is empty
@@ -1055,6 +1101,7 @@ def resolve_extended_media(active_set: dict, node_name: str,
             "slot": 0, "name": _get_media_name(img), "path": _get_path(img),
             "image": root_image,
             "use_for_dim": bool(img.get("use_for_dim", False)) if isinstance(img, dict) else False,
+            "force_div_by": bool(img.get("force_div_by", False)) if isinstance(img, dict) else False,
         })
     if root_audio is not None:
         aud = active_set.get("audio_path")
@@ -1081,8 +1128,10 @@ def resolve_extended_media(active_set: dict, node_name: str,
             if kind != "audios":
                 entry["use_for_dim"] = item["use_for_dim"]
             if kind == "images":
+                entry["force_div_by"] = item["force_div_by"]
                 entry["image"] = _apply_media_resize(_load_media_image(full),
-                                                    item["use_for_dim"], plan, node_name)
+                                                    item["use_for_dim"], plan, node_name,
+                                                    div_by if item["force_div_by"] else 0)
             elif kind == "videos":
                 from .media_utils import decode_video_frames
                 # The rule goes down into the decode rather than being applied to
@@ -1962,6 +2011,17 @@ def _migrate(configs: dict, from_version: int) -> dict:
         for entry in configs.values():
             for s in entry.get("sets", []):
                 s.setdefault("state", "")
+    if from_version < 18:
+        for entry in configs.values():
+            for s in entry.get("sets", []):
+                img = s.get("image_path")
+                if isinstance(img, dict):
+                    img.setdefault("force_div_by", False)
+                block = s.get("extended_media")
+                if isinstance(block, dict) and isinstance(block.get("images"), list):
+                    for row in block["images"]:
+                        if isinstance(row, dict):
+                            row.setdefault("force_div_by", False)
     return configs
 
 

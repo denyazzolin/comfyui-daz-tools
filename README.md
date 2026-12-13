@@ -232,7 +232,9 @@ Decoded frames are float32 RGB — about 12 bytes a pixel — so a decode also s
 
 **Reference media**, in the **Dimensions and More** box, names the one slot the rule *measures*. It lists every filled image and video slot, and the pick is on the slot: re-picking a file there keeps the rule measuring it, and clearing the slot clears the pick.
 
-On **LTX2.3**, **LTX2.5** and **MiniMax H3**, an image whose width or height is not a multiple of 32 is flagged in yellow: its slot number turns yellow, and while that slot is on screen its preview shows **not div by 32** in the upper left corner. The check is on the file's own size, so a slot marked **Resize** is flagged even when the scale rule would bring it to a multiple of 32. It is only a warning: the image still loads as it is.
+Each video node has a divisor of its own for images: **32** on **LTX2.3**, **LTX2.5** and **MiniMax H3**, **16** on **WAN2.2**. An image whose width or height is not a multiple of it is flagged in yellow: its slot number turns yellow, and while that slot is on screen its preview shows **not div by 32** (or **16**) in the upper left corner. The check is on the file's own size, so a slot marked **Resize** is flagged even when the scale rule would bring it to a multiple.
+
+A flagged slot also gets a **force div by 32** (or **16**) checkbox, just above **Resize**. Ticked, the image is cut down to the nearest smaller size whose width and height are both multiples of the divisor, each axis on its own; the flag and the yellow slot number go away, and the size it will come out at shows in yellow under its own. On a slot also marked **Resize**, the scale rule works from that forced size instead of the file's, and its result is rounded to a multiple of both the divisor and the one picked beside **sizing** — so the image is resampled only once, straight to its final size. **Fit** has a box of its own to fill, so it ignores the forced size. A forced image picked as **Reference media** is measured at its forced size too. Left unticked, it is only a warning: the image loads as it is.
 
 ##### A video's own audio
 

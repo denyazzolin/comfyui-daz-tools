@@ -27,6 +27,8 @@ except Exception:
     pass
 
 _CLASS        = "m_h3"
+# What a still marked force_div_by is cut down to a multiple of.
+_DIV_BY       = 32
 _NO_CONFIGS   = "(no configs)"
 _FILE_DEFAULT = "(default)"
 
@@ -377,7 +379,8 @@ class WorkflowConfigMiniMaxH3:
         ]
 
         ref_image, out_width, out_height = resolve_dimensions(
-            active_set, _load_image(_get_path(active_set.get("image_path"))), "WorkflowConfigMiniMaxH3")
+            active_set, _load_image(_get_path(active_set.get("image_path"))), "WorkflowConfigMiniMaxH3",
+            _DIV_BY)
         # Held rather than loaded inline in the tuple: extended_media carries
         # this same audio as its slot 0, and it is loaded once for both.
         ref_audio = _load_audio(_get_path(active_set.get("audio_path")))
@@ -420,7 +423,7 @@ class WorkflowConfigMiniMaxH3:
             _get_custom_value(active_set.get("custom", {}).get("param_2")),
             lora_7_sd, lora_8_sd,
             resolve_extended_media(active_set, "WorkflowConfigMiniMaxH3", ref_image, ref_audio,
-                                   audio_grid=_AUDIO_GRID),
+                                   audio_grid=_AUDIO_GRID, div_by=_DIV_BY),
         )
         # The warnings go to the panel, which shows them under its buttons.
         return {"ui": {"daz_warnings": warnings}, "result": result}

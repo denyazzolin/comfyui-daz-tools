@@ -12,7 +12,8 @@ import { api } from '../../scripts/api.js'
 //     between the 'diffusion_models' and 'unet_gguf' folder listings
 //   hideType, hideAudioPath, hideLorasBox, hideExtendedMedia, hideStateFilter
 //   imageDivisor: a loaded image whose width or height this does not divide is
-//     flagged in yellow on its slot button and its preview. Omit for no check
+//     flagged in yellow on its slot button and its preview, and offered a
+//     "force div by" box that cuts it down to fit. Omit for no check
 //   durationModel: { toFrames(secs, fps), toSeconds(frames, fps) } — how the
 //     Duration (s) field maps to Total frames and back. Omit for the usual
 //     "duration * fps plus the first frame"
@@ -1155,10 +1156,16 @@ export function buildWorkflowConfigExtension(cfg) {
         // Mirrors _snap_dim in the backend: a calculated size rounded down to a
         // multiple of the divisor, never below one whole step — a size under the
         // divisor has no multiple beneath it to land on.
-        const snapDim = v => {
+        const snapDim = (v, step = div) => {
           const n = roundDim(v)
-          return div > 0 ? Math.max(div, Math.floor(n / div) * div) : n
+          return step > 0 ? Math.max(step, Math.floor(n / step) * step) : n
         }
+
+        // Mirrors _dim_step: what the rule snaps to for a still that is also
+        // forced to a multiple of force — a multiple of both.
+        const gcd = (a, b) => b ? gcd(b, a % b) : a
+        const dimStep = force => (div > 0 && force > 0)
+          ? div * force / gcd(div, force) : Math.max(div, force, 0)
 
         function renderDivBtns() {
           if (!divsEl) return
@@ -1231,9 +1238,14 @@ export function buildWorkflowConfigExtension(cfg) {
           const src = derivedFrom()
           if (!src) return
           const m  = refMedia()
-          const iw = m?.w || 0
-          const ih = m?.h || 0
+          let iw = m?.w || 0
+          let ih = m?.h || 0
           if (!iw || !ih) return
+          // A forced still is measured at the size it is cut down to, and what
+          // is worked out from it snaps to both divisors, as in _dim_plan.
+          const force = m.force || 0
+          if (force) { iw = snapDim(iw, force); ih = snapDim(ih, force) }
+          const step = force ? dimStep(force) : div
 
           let k
           if (src === 'longest') {
@@ -1249,7 +1261,7 @@ export function buildWorkflowConfigExtension(cfg) {
           // with mode None puts the media's own size in the boxes, and that is
           // not the rule's to round — the backend does not round it either.
           const out = (src === 'longest' || modeEl.value === 'factor')
-            ? snapDim : roundDim
+            ? v => snapDim(v, step) : roundDim
           if (widthEl)  widthEl.value  = String(out(iw * k))
           if (heightEl) heightEl.value = String(out(ih * k))
           panel._dazSizeWarn?.()
@@ -1260,34 +1272,42 @@ export function buildWorkflowConfigExtension(cfg) {
         // the backend against the media's own size, which is how a marked slot is
         // resized there — so what the preview box shows is the size the node will
         // actually produce for that slot, not the take's output size.
-        function resizedSize(w, h) {
+        //
+        // force is the class's divisor for a still marked "force div by", 0
+        // otherwise, and marked is whether the rule applies to it at all. A
+        // forced still is cut down to a multiple of force first and the rule
+        // works from there, snapping to both divisors; 'fit' ignores force.
+        function resizedSize(w, h, force = 0, marked = true) {
           if (!w || !h) return null
-          let mode = modeEl.value
+          let mode = marked ? modeEl.value : 'none'
           // "Use media size" narrows the rule the same way the backend does, and
           // with nothing to measure it drops the rule altogether.
           if (useEl.checked &&
               (!refMedia() || !DIM_USE_IMAGE_MODES.includes(mode))) mode = 'none'
-          if (mode === 'factor') {
-            const f = parseFloat(valEl.value)
-            if (!isFinite(f) || f <= 0) return null
-            return { w: snapDim(w * f), h: snapDim(h * f) }
-          }
-          if (mode === 'longest') {
-            // The backend reads the integer part of the value.
-            const target = Math.trunc(parseFloat(valEl.value))
-            if (!isFinite(target) || target <= 0) return null
-            const f = target / Math.max(w, h)
-            return { w: snapDim(w * f), h: snapDim(h * f) }
-          }
           if (mode === 'fit') {
             // Every marked media is cover-scaled and cropped to the same box, so
             // for this one mode the answer is the box itself — the size as typed,
             // which the divisor does not round because the rule did not compute it.
             const bw = parseInt(widthEl?.value, 10)
             const bh = parseInt(heightEl?.value, 10)
-            return (bw > 0 && bh > 0) ? { w: bw, h: bh } : null
+            if (bw > 0 && bh > 0) return { w: bw, h: bh }
           }
-          return null
+          const fw   = force ? snapDim(w, force) : w
+          const fh   = force ? snapDim(h, force) : h
+          const step = dimStep(force)
+          if (mode === 'factor') {
+            const f = parseFloat(valEl.value)
+            if (isFinite(f) && f > 0) return { w: snapDim(fw * f, step), h: snapDim(fh * f, step) }
+          }
+          if (mode === 'longest') {
+            // The backend reads the integer part of the value.
+            const target = Math.trunc(parseFloat(valEl.value))
+            if (isFinite(target) && target > 0) {
+              const f = target / Math.max(fw, fh)
+              return { w: snapDim(fw * f, step), h: snapDim(fh * f, step) }
+            }
+          }
+          return (fw !== w || fh !== h) ? { w: fw, h: fh } : null
         }
 
         function syncModeNote() {
@@ -1473,6 +1493,8 @@ export function buildWorkflowConfigExtension(cfg) {
               // rule it holds resizes this slot. Audio has neither.
               id:          kind === 'audios' ? '' : (typeof r.id === 'string' ? r.id : ''),
               use_for_dim: kind !== 'audios' && r.use_for_dim === true,
+              // Whether a still is cut down to the class's divisor first.
+              force_div_by: kind === 'images' && r.force_div_by === true,
               // An audio slot's old pointer at a video. Nothing reads or sets it
               // any more; it is only echoed back so a save leaves it where it was.
               from_video:  kind === 'audios' && typeof r.from_video === 'string'
@@ -1513,7 +1535,7 @@ export function buildWorkflowConfigExtension(cfg) {
               const st  = store[kind][n]
               const has = !!selOf(kind, n)?.value
               if (has && !st.id) st.id = newMediaId()
-              else if (!has && st.id) { st.id = ''; st.use_for_dim = false }
+              else if (!has && st.id) { st.id = ''; st.use_for_dim = false; st.force_div_by = false }
             }
           }
         }
@@ -1735,18 +1757,29 @@ export function buildWorkflowConfigExtension(cfg) {
 
         // Whether an image slot holds a still the class's divisor does not fit.
         // False until the still has decoded, and for a class with no divisor.
-        function offGrid(n) {
+        function notDiv(n) {
           if (!imageDivisor || !selOf('images', n)?.value) return false
           const [w, h] = slotSize('images', n)
           return !!w && (w % imageDivisor !== 0 || h % imageDivisor !== 0)
         }
+        // The same, but only while nothing is fixing it: a still marked
+        // "force div by" is cut down to fit, so it is no longer flagged.
+        const offGrid = n => notDiv(n) && !store.images[n].force_div_by
 
         function syncImageSize() {
-          const [w, h] = slotSize('images', active.images)
+          const n = active.images
+          const [w, h] = slotSize('images', n)
           const sz = q('#daz-em-images-size')
           if (sz) sz.textContent = w ? `${w} x ${h}` : '\u2014'
           const grid = q('#daz-em-images-grid')
-          if (grid) grid.style.display = offGrid(active.images) ? '' : 'none'
+          if (grid) grid.style.display = offGrid(n) ? '' : 'none'
+          // Offered only where there is something to fix, and left on screen
+          // while it is fixing it, so it can be unticked.
+          const force = q('#daz-em-images-force')
+          if (force) {
+            force.checked = store.images[n].force_div_by
+            force.parentElement.style.display = notDiv(n) ? 'flex' : 'none'
+          }
         }
 
         // The size the slot on screen will come out at, under the pane's
@@ -1758,8 +1791,10 @@ export function buildWorkflowConfigExtension(cfg) {
           const el = q(`#daz-em-${kind}-resized`)
           if (!el) return
           const [w, h] = slotSize(kind, active[kind])
-          const out = store[kind][active[kind]].use_for_dim
-            ? dimsCtl.resizedSize(w, h) : null
+          const st     = store[kind][active[kind]]
+          const force  = kind === 'images' && st.force_div_by ? imageDivisor : 0
+          const out    = (st.use_for_dim || force)
+            ? dimsCtl.resizedSize(w, h, force, st.use_for_dim) : null
           el.textContent   = out ? `${out.w} x ${out.h}` : ''
           el.style.display = out ? '' : 'none'
         }
@@ -1771,7 +1806,10 @@ export function buildWorkflowConfigExtension(cfg) {
         function syncPane(kind) {
           const n   = active[kind]
           const has = !!selOf(kind, n)?.value
-          if (!has) store[kind][n].use_for_dim = false
+          if (!has) {
+            store[kind][n].use_for_dim = false
+            if (kind === 'images') store.images[n].force_div_by = false
+          }
           syncSlots(kind)
           const dim = q(`#daz-em-${kind}-dim`)
           if (dim) {
@@ -2017,7 +2055,9 @@ export function buildWorkflowConfigExtension(cfg) {
         // slot that just loaded may not be the one on screen — syncImageSize
         // asks the active slot either way, and every button is recoloured.
         qa('[data-em-prev^="images:"] img').forEach(img =>
-          img.addEventListener('load', () => { syncSlots('images'); syncImageSize() }))
+          img.addEventListener('load', () => {
+            syncSlots('images'); syncImageSize(); syncResized('images')
+          }))
         ;['images', 'videos'].forEach(kind => {
           q(`#daz-em-${kind}-name`)?.addEventListener('input', () => {
             stashName(kind)
@@ -2035,6 +2075,14 @@ export function buildWorkflowConfigExtension(cfg) {
             store[kind][active[kind]].use_for_dim = e.target.checked
             syncResized(kind)
           })
+        })
+        q('#daz-em-images-force')?.addEventListener('change', e => {
+          store.images[active.images].force_div_by = e.target.checked
+          syncSlots('images')
+          syncImageSize()
+          syncResized('images')
+          // A forced still measures smaller as a dimensions reference too.
+          dimsCtl.refresh()
         })
         q('#daz-em-videos-aud')?.addEventListener('change', e => {
           store.videos[active.videos].include_audio = e.target.checked
@@ -2167,7 +2215,8 @@ export function buildWorkflowConfigExtension(cfg) {
               const [w, h] = slotSize(kind, n)
               // Straight off the store, which the name box writes on every
               // keystroke, so the label follows what is being typed.
-              out.push({ id: st.id, kind, slot: n, file, name: st.name, w, h })
+              out.push({ id: st.id, kind, slot: n, file, name: st.name, w, h,
+                         force: kind === 'images' && st.force_div_by ? imageDivisor : 0 })
             }
           }
           return out
@@ -2243,6 +2292,7 @@ export function buildWorkflowConfigExtension(cfg) {
                   row.id          = st.id
                   row.use_for_dim = st.use_for_dim
                 }
+                if (kind === 'images') row.force_div_by = st.force_div_by
                 out[kind].push(row)
               }
             }
@@ -2251,7 +2301,8 @@ export function buildWorkflowConfigExtension(cfg) {
               // audio_path, so what belongs to those goes inside them rather
               // than into a row.
               rootImage: { name: nameOf('images', 1), id: store.images[1].id,
-                           use_for_dim: store.images[1].use_for_dim },
+                           use_for_dim: store.images[1].use_for_dim,
+                           force_div_by: store.images[1].force_div_by },
               rootAudio: { name: nameOf('audios', 1),
                            path: selOf('audios', 1)?.value || '',
                            from_video: store.audios[1].from_video },
@@ -2813,6 +2864,13 @@ export function buildWorkflowConfigExtension(cfg) {
                   <input type="checkbox" id="daz-em-images-dim"
                     style="width:13px;height:13px;cursor:pointer;accent-color:#54af7b">Resize
                 </label>
+                ${imageDivisor ? `<label data-em-ctl="1"
+                       title="Cut this image down to the nearest size whose width and height are multiples of ${imageDivisor}, before the dimensions rule"
+                       style="${emCtlS};left:6px;bottom:26px;display:none;align-items:center;
+                       gap:5px;color:#ccc;font-size:11px;cursor:pointer">
+                  <input type="checkbox" id="daz-em-images-force"
+                    style="width:13px;height:13px;cursor:pointer;accent-color:#54af7b">force div by ${imageDivisor}
+                </label>` : ''}
                 <input id="daz-em-images-name" data-em-ctl="1" type="text" maxlength="40" placeholder="name"
                   title="A label for this slot, carried to the node beside the file"
                   style="${emCtlS};right:54px;bottom:6px;width:66px;${emNameS}">
