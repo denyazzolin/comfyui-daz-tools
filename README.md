@@ -24,11 +24,13 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
-> **What's new in v5.5**
+> **What's new in v5.6** — all in the [Sound Mixer](#sound-mixer-audio)
 >
-> - **More reference media.** A take now holds up to 8 images and 3 audio clips.
-> - **Spot images the model can't use as they are.** On the WAN, LTX and MiniMax H3 editors, an image whose width or height isn't a multiple of the model's size step (16 for WAN, 32 for LTX and H3) gets a yellow slot number and a "not div by" note.
-> - **Fix them with one tick.** Tick **force div by** on a flagged image and it is scaled down to the nearest size that fits, keeping its shape, with the new size shown under the original. If the image is also resized by the take's scale rule, both happen in one step, so it is only resampled once.
+> - **Start over in one click.** **Discard Audios** clears the sounds and the timeline, and **Clear All** also clears the movie. The old **Delete All** is now **Delete Timeline**, which clears only the timeline.
+> - **A gain for each sound.** Each sound has its own **Gain**, which every new placement of it starts with. You can still change any placement's gain afterwards.
+> - **See the fades on the timeline.** Placements show their fades as gradients from black, with a thin outline so you can still see where they start and end.
+> - **Missing files stay in the mix.** A sound whose file has gone from ComfyUI's `input` folder shows "file missing" and is greyed out instead of "could not decode". Upload the file again and it is all back.
+> - **Lighter on memory.** Reopening the editor no longer reloads the last movie, and the editor frees its decoded audio when you close it.
 
 These nodes let you store named workflow configurations **"scenes"** — models, prompts, dimensions, LoRAs, and sampling parameters — and switch between them using a dropdown. When you select a scene, the node loads all the models, vae, loras, etc and sends every value downstream automatically for you to wire to your ComfyUI workflows. There is no need to rewire anything when switching between scenes in a given workflow.
 
