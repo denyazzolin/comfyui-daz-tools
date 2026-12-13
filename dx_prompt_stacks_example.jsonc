@@ -1,7 +1,7 @@
 {
   "_meta": {
     "schema_version": 3, // internal schema version; do not change
-    "name": "Default Prompt Stack", // prompt stack file identifier
+    "name": "dx_prompt_stacks", // prompt stack file identifier
     "version": "1.0", // file format version string
     "created_at": "2026-06-02T00:00:00", // file creation timestamp (ISO 8601)
     "updated_at": "2026-06-02T00:00:00" // file last-modified timestamp (ISO 8601)
@@ -11,95 +11,104 @@
     "class": "Wan2.2", // node class these prompts do target
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
-    "fps": 0,
-    "frame_count": 0,
-    "stack": [ // array of versioned stacks
+    "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
+    "frame_count": 0, // stack-wide; synced from the Prompt Stack Manager node's frame_count input
+    "stack": [ // array of sequences (at most 10, enforced by the UI)
       {
         "sequence": 0, // the sequence number (effectively an identity number)
-        "label": "Default Prompt Stack", // name of this sequence
-        "prompts": [ //arbitrary number of prompts
+        "name": "Default Prompt Stack", // name of this sequence
+        "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
+        "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
+        "prompts": [ // at most 10 prompts; extra ones are dropped on save
           {
+            "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
             "index": 0, // numeric identity of this prompt slot within the sequence; auto-assigned, not reused after deletion (unless it was the highest index), not shown in the node UI
             "master_prompt": {
               "text": "",
-              "position": "before"
+              "position": "before" // "before" or "after" the positive prompt; ignored when type is "smart"
             }, // base prompt; combined with positive when type is not "smart"
             "positive_prompt": {
               "text": "A cinematic shot of ...",
-              "type": "smart"
+              "type": "smart" // "smart", "beats", "simple", "timecode" or "h3"; anything else is read as "smart"
             }, // type "smart" forwards only this text to the relay node
             "negative_prompt": {
               "text": ""
             }, // negative prompt text
             "trail_prompt": {
               "text": ""
-            }
+            } // qualifiers; appended after the positive prompt
           }
         ]
       }
     ]
   },
   "My Prompt Stack 2": { // "Prompt stack" name
-    "id": "3f6e9c2a-2b41-4e3a-9d0a-1a2b3c4d5e6f", // unique stack ID; auto-generated (GUID) on creation and backfilled on migration, shown read-only on the node, used for future referral/integration
+    "id": "8a1d4b7e-5c92-4f6a-b3e1-2c3d4e5f6a7b", // unique stack ID; auto-generated (GUID) on creation and backfilled on migration, shown read-only on the node, used for future referral/integration
     "class": "ltx2.3", // node class these prompts do target
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
-    "fps": 0,
-    "frame_count": 0,
-    "stack": [ // array of versioned stacks
+    "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
+    "frame_count": 0, // stack-wide; synced from the Prompt Stack Manager node's frame_count input
+    "stack": [ // array of sequences (at most 10, enforced by the UI)
       {
         "sequence": 0, // the sequence number (effectively an identity number)
-        "label": "Default Prompt Stack", // name of this sequence
-        "prompts": [ //arbitrary number of prompts
+        "name": "Default Prompt Stack", // name of this sequence
+        "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
+        "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
+        "prompts": [ // at most 10 prompts; extra ones are dropped on save
           {
+            "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
             "index": 0, // numeric identity of this prompt slot within the sequence; auto-assigned, not reused after deletion (unless it was the highest index), not shown in the node UI
             "master_prompt": {
               "text": "",
-              "position": "before"
+              "position": "before" // "before" or "after" the positive prompt; ignored when type is "smart"
             }, // base prompt; combined with positive when type is not "smart"
             "positive_prompt": {
               "text": "A cinematic shot of ...",
-              "type": "smart"
+              "type": "smart" // "smart", "beats", "simple", "timecode" or "h3"; anything else is read as "smart"
             }, // type "smart" forwards only this text to the relay node
             "negative_prompt": {
               "text": ""
             }, // negative prompt text
             "trail_prompt": {
               "text": ""
-            }
+            } // qualifiers; appended after the positive prompt
           }
         ]
       }
     ]
   },
   "My Prompt Stack 3": { // "Prompt stack" name
-    "id": "3f6e9c2a-2b41-4e3a-9d0a-1a2b3c4d5e6f", // unique stack ID; auto-generated (GUID) on creation and backfilled on migration, shown read-only on the node, used for future referral/integration
+    "id": "c4e7f0a3-9b16-4d2c-8e5f-3d4e5f6a7b8c", // unique stack ID; auto-generated (GUID) on creation and backfilled on migration, shown read-only on the node, used for future referral/integration
     "class": "ImageInference", // node class these prompts do target
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
-    "fps": 0,
-    "frame_count": 0,
-    "stack": [ // array of versioned stacks
+    "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
+    "frame_count": 0, // stack-wide; synced from the Prompt Stack Manager node's frame_count input
+    "stack": [ // array of sequences (at most 10, enforced by the UI)
       {
         "sequence": 0, // the sequence number (effectively an identity number)
-        "label": "Default Prompt Stack", // name of this sequence
-        "prompts": [ //arbitrary number of prompts
+        "name": "Default Prompt Stack", // name of this sequence
+        "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
+        "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
+        "prompts": [ // at most 10 prompts; extra ones are dropped on save
           {
+            "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
             "index": 0, // numeric identity of this prompt slot within the sequence; auto-assigned, not reused after deletion (unless it was the highest index), not shown in the node UI
             "master_prompt": {
               "text": "",
-              "position": "before"
+              "position": "before" // "before" or "after" the positive prompt; ignored when type is "smart"
             }, // base prompt; combined with positive when type is not "smart"
             "positive_prompt": {
               "text": "A cinematic shot of ...",
-              "type": "smart"
+              "type": "smart" // "smart", "beats", "simple", "timecode" or "h3"; anything else is read as "smart"
             }, // type "smart" forwards only this text to the relay node
             "negative_prompt": {
               "text": ""
             }, // negative prompt text
             "trail_prompt": {
               "text": ""
-            }
+            } // qualifiers; appended after the positive prompt
           }
         ]
       }
