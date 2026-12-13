@@ -52,7 +52,7 @@
                      'font-size:11px;font-family:monospace;padding:1px 3px'
   const RI_READ    = 'color:#aaa;font-size:11px;font-family:monospace;' +
                      'background:rgba(0,0,0,0.55);padding:0 4px;border-radius:3px'
-  const RI_BOX     = 'position:relative;width:100%;height:170px;background:#2a2a2a;' +
+  const RI_BOX     = 'position:relative;width:100%;height:340px;background:#2a2a2a;' +
                      'border:1px solid #444;border-radius:3px;overflow:hidden'
   const RI_LAYER   = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center'
   const RI_CTL     = 'position:absolute;z-index:2'
