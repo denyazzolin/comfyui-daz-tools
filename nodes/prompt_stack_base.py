@@ -9,11 +9,11 @@ import json
 import uuid
 from datetime import datetime
 
-from .workflow_config_base import _MGR_DIR, _META_KEY, make_label
+from .workflow_config_base import _MGR_DIR, _META_KEY, make_label, _coerce_media_item
 
 STACKS_FILE       = os.path.join(_MGR_DIR, "dx_prompt_stacks.json")
-PROMPT_STACK_SCHEMA = 3
-MAX_PROMPTS       = 10
+PROMPT_STACK_SCHEMA = 4
+MAX_PROMPTS       = 12
 EXTERNAL_PROMPT_LABEL = "External Prompt"
 
 _warned_missing: set = set()
@@ -21,9 +21,16 @@ _warned_missing: set = set()
 
 # ── Prompt normalisation ────────────────────────────────────────────────────
 
+def _coerce_prompt_media(val) -> dict:
+    """A prompt's extended_media block: only an "images" list, each row in the
+    same shape as a WorkflowConfig take's extended_media images."""
+    raw = val.get("images") if isinstance(val, dict) else None
+    return {"images": [_coerce_media_item("images", it) for it in raw] if isinstance(raw, list) else []}
+
+
 def _normalize_prompt(p) -> dict:
     """Ensure a prompt dict has label/master_prompt/positive_prompt/negative_prompt/
-    trail_prompt in typed-object form."""
+    trail_prompt/extended_media in typed-object form."""
     result = dict(p) if isinstance(p, dict) else {}
     result["label"] = str(result.get("label") or "")
 
@@ -37,7 +44,7 @@ def _normalize_prompt(p) -> dict:
     pp = pp if isinstance(pp, dict) else {"text": str(pp or "")}
     ptype = pp.get("type")
     if ptype not in ("smart", "beats", "simple", "timecode", "h3"):
-        ptype = "smart"
+        ptype = "simple"
     result["positive_prompt"] = {"text": str(pp.get("text") or ""), "type": ptype}
 
     np_ = result.get("negative_prompt")
@@ -47,6 +54,8 @@ def _normalize_prompt(p) -> dict:
     tp = result.get("trail_prompt")
     tp = tp if isinstance(tp, dict) else {"text": str(tp or "")}
     result["trail_prompt"] = {"text": str(tp.get("text") or "")}
+
+    result["extended_media"] = _coerce_prompt_media(result.get("extended_media"))
 
     # Numeric, per-sequence identity for a prompt slot — assigned by
     # _assign_prompt_indices, never picked here. Strip anything invalid so
@@ -102,6 +111,25 @@ def _backfill_ids_and_indices(stacks: dict) -> bool:
     return changed
 
 
+def _backfill_extended_media(stacks: dict) -> bool:
+    """Ensure every stored prompt has an extended_media block with an "images"
+    list. Additive and idempotent, like _backfill_ids_and_indices."""
+    changed = False
+    for entry in stacks.values():
+        for s in entry.get("stack", []):
+            for p in s.get("prompts", []):
+                if not isinstance(p, dict):
+                    continue
+                block = p.get("extended_media")
+                if not isinstance(block, dict):
+                    p["extended_media"] = {"images": []}
+                    changed = True
+                elif not isinstance(block.get("images"), list):
+                    block["images"] = []
+                    changed = True
+    return changed
+
+
 def _get_int(val, default: int = 0) -> int:
     try:
         return int(val)
@@ -154,6 +182,7 @@ def _load_file(path: str = STACKS_FILE) -> tuple[dict, dict, int]:
         migrated = True
 
     backfilled = _backfill_ids_and_indices(stacks)
+    backfilled |= _backfill_extended_media(stacks)
 
     if migrated or backfilled:
         try:
@@ -183,8 +212,9 @@ def _write_file(path: str, stacks: dict, meta_extra: dict, effective_schema: int
 def _migrate(stacks: dict, from_version: int) -> dict:
     """Additive-only, version-gated schema migration. v1 → v2 (stack 'id' and
     per-prompt 'index') is handled by the always-on _backfill_ids_and_indices,
-    and v2 → v3 (per-prompt 'trail_prompt') is handled by the always-on
-    _normalize_prompt, instead of here, since those also cover files that
+    v2 → v3 (per-prompt 'trail_prompt') by the always-on _normalize_prompt,
+    and v3 → v4 (per-prompt 'extended_media') by the always-on
+    _backfill_extended_media, instead of here, since those also cover files that
     already claim the target version but are missing the fields (hand-edited,
     or created between schema bumps). Kept in the same shape as
     workflow_config_base._migrate so future version-specific migrations have

@@ -36,7 +36,7 @@
   ]
 
   // Max prompt slots in stack mode — mirrors PromptStackManager's MAX_PROMPTS.
-  const MAX_STACK_PROMPTS = 10
+  const MAX_STACK_PROMPTS = 12
 
   // Undo history, per historyKey, for the life of the page: the prompt as it
   // was at each Save, oldest first, and a cursor on the one the take holds.
@@ -496,8 +496,10 @@
 
   // ── Main open ─────────────────────────────────────────────────────────────
 
+  // defaultPromptType is what a prompt with no (or an unknown) type opens as.
   function open({ detail, onSave, defaultNegativePrompt = '', defaultMasterPrompt = '',
-                  defaultTrailPrompt = '', workflowType = '', stackMode = null, historyKey = null }) {
+                  defaultTrailPrompt = '', workflowType = '', stackMode = null, historyKey = null,
+                  defaultPromptType = 'smart' }) {
     if (_overlay) _overlay.remove()
 
     const resolvedDefaultMaster = resolveTypedDefault(defaultMasterPrompt, workflowType)
@@ -514,21 +516,24 @@
     const fPosition = v => (v && typeof v === 'object' && (v.position === 'before' || v.position === 'after'))
                              ? v.position : 'before'
     const fType     = v => {
-      const t = (v && typeof v === 'object') ? (v.type || 'smart') : 'smart'
-      return VALID_PROMPT_TYPES.has(t) ? t : 'smart'
+      const t = (v && typeof v === 'object') ? v.type : null
+      return VALID_PROMPT_TYPES.has(t) ? t : (VALID_PROMPT_TYPES.has(defaultPromptType) ? defaultPromptType : 'smart')
     }
 
     // 'index' is a numeric per-sequence identity assigned server-side (not
     // shown in this UI) — passed through untouched when present so editing
     // a sequence here doesn't strip it and cause the backend to treat an
-    // existing slot as new on the next save.
+    // existing slot as new on the next save. extended_media is carried the
+    // same way: this editor does not edit it, but a save must not drop it.
     function normalizeStackPrompt(p) {
+      const images = p?.extended_media?.images
       return {
         label:           p?.label || '',
         master_prompt:   { ...(p?.master_prompt   || {}) },
         positive_prompt: { ...(p?.positive_prompt || {}) },
         negative_prompt: { ...(p?.negative_prompt || {}) },
         trail_prompt:    { ...(p?.trail_prompt    || {}) },
+        extended_media:  { images: Array.isArray(images) ? images.map(i => ({ ...i })) : [] },
         ...(Number.isInteger(p?.index) ? { index: p.index } : {}),
       }
     }
@@ -657,7 +662,7 @@
 
     const panel = el('div',
       'background:#1a1a1a;border:1px solid #444;border-radius:6px;' +
-      `width:${stackMode ? 680 : 640}px;max-height:97vh;overflow-y:auto;overflow-x:hidden;` +
+      `width:${stackMode ? 816 : 640}px;max-height:97vh;overflow-y:auto;overflow-x:hidden;` +
       'font-family:monospace;font-size:12px;color:#ddd;' +
       'display:flex;flex-direction:column')
 
@@ -1013,6 +1018,7 @@
         positive_prompt: { text: writeSegments(segments, promptType, fps), type: promptType },
         negative_prompt: { text: negText },
         trail_prompt:    { text: trailText },
+        extended_media:  prev.extended_media,
         ...(Number.isInteger(prev.index) ? { index: prev.index } : {}),
       }
     }

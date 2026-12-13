@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "schema_version": 3, // internal schema version; do not change
+    "schema_version": 4, // internal schema version; do not change
     "name": "dx_prompt_stacks", // prompt stack file identifier
     "version": "1.0", // file format version string
     "created_at": "2026-06-02T00:00:00", // file creation timestamp (ISO 8601)
@@ -8,7 +8,7 @@
   },
   "My Prompt Stack 1": { // "Prompt stack" name
     "id": "3f6e9c2a-2b41-4e3a-9d0a-1a2b3c4d5e6f", // unique stack ID; auto-generated (GUID) on creation and backfilled on migration, shown read-only on the node, used for future referral/integration
-    "class": "Wan2.2", // node class these prompts do target
+    "class": "Wan2.2", // node class these prompts do target, e.g. "Wan2.2", "ltx2.3", "ltx2.5", "ImageInference", "m_h3", "h3_img"; "" for none
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
     "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
@@ -19,7 +19,7 @@
         "name": "Default Prompt Stack", // name of this sequence
         "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
         "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
-        "prompts": [ // at most 10 prompts; extra ones are dropped on save
+        "prompts": [ // at most 12 prompts; extra ones are dropped on save
           {
             "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
             "index": 0, // numeric identity of this prompt slot within the sequence; auto-assigned, not reused after deletion (unless it was the highest index), not shown in the node UI
@@ -29,14 +29,20 @@
             }, // base prompt; combined with positive when type is not "smart"
             "positive_prompt": {
               "text": "A cinematic shot of ...",
-              "type": "smart" // "smart", "beats", "simple", "timecode" or "h3"; anything else is read as "smart"
-            }, // type "smart" forwards only this text to the relay node
+              "type": "simple" // "smart", "beats", "simple", "timecode" or "h3"; anything else (or none) is read as "simple", whatever the class
+            }, // the prompt type; "smart" forwards only this text to the relay node
             "negative_prompt": {
               "text": ""
             }, // negative prompt text
             "trail_prompt": {
               "text": ""
-            } // qualifiers; appended after the positive prompt
+            }, // qualifiers; appended after the positive prompt
+            "extended_media": { // images this prompt carries; holds only an "images" list
+              // Each row is the same images object a WorkflowConfig take's extended_media holds - see
+              // dx_workflow_configs.example.jsonc: "order" is a slot number, "name" its label, "id" minted
+              // when a slot gains a file, plus "use_for_dim" and "force_div_by". Unknown keys are dropped.
+              "images": [{"name":"first_frame", "order":1, "id":"3f7b1c8e24d0", "image_path":"C:/path/to/first_frame.png", "use_for_dim":false, "force_div_by":false}]
+            }
           }
         ]
       }
@@ -55,7 +61,7 @@
         "name": "Default Prompt Stack", // name of this sequence
         "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
         "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
-        "prompts": [ // at most 10 prompts; extra ones are dropped on save
+        "prompts": [ // at most 12 prompts; extra ones are dropped on save
           {
             "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
             "index": 0, // numeric identity of this prompt slot within the sequence; auto-assigned, not reused after deletion (unless it was the highest index), not shown in the node UI
@@ -65,14 +71,20 @@
             }, // base prompt; combined with positive when type is not "smart"
             "positive_prompt": {
               "text": "A cinematic shot of ...",
-              "type": "smart" // "smart", "beats", "simple", "timecode" or "h3"; anything else is read as "smart"
-            }, // type "smart" forwards only this text to the relay node
+              "type": "simple" // "smart", "beats", "simple", "timecode" or "h3"; anything else (or none) is read as "simple", whatever the class
+            }, // the prompt type; "smart" forwards only this text to the relay node
             "negative_prompt": {
               "text": ""
             }, // negative prompt text
             "trail_prompt": {
               "text": ""
-            } // qualifiers; appended after the positive prompt
+            }, // qualifiers; appended after the positive prompt
+            "extended_media": { // images this prompt carries; holds only an "images" list
+              // Each row is the same images object a WorkflowConfig take's extended_media holds - see
+              // dx_workflow_configs.example.jsonc: "order" is a slot number, "name" its label, "id" minted
+              // when a slot gains a file, plus "use_for_dim" and "force_div_by". Unknown keys are dropped.
+              "images": []
+            }
           }
         ]
       }
@@ -91,7 +103,7 @@
         "name": "Default Prompt Stack", // name of this sequence
         "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
         "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
-        "prompts": [ // at most 10 prompts; extra ones are dropped on save
+        "prompts": [ // at most 12 prompts; extra ones are dropped on save
           {
             "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
             "index": 0, // numeric identity of this prompt slot within the sequence; auto-assigned, not reused after deletion (unless it was the highest index), not shown in the node UI
@@ -101,14 +113,20 @@
             }, // base prompt; combined with positive when type is not "smart"
             "positive_prompt": {
               "text": "A cinematic shot of ...",
-              "type": "smart" // "smart", "beats", "simple", "timecode" or "h3"; anything else is read as "smart"
-            }, // type "smart" forwards only this text to the relay node
+              "type": "simple" // "smart", "beats", "simple", "timecode" or "h3"; anything else (or none) is read as "simple", whatever the class
+            }, // the prompt type; "smart" forwards only this text to the relay node
             "negative_prompt": {
               "text": ""
             }, // negative prompt text
             "trail_prompt": {
               "text": ""
-            } // qualifiers; appended after the positive prompt
+            }, // qualifiers; appended after the positive prompt
+            "extended_media": { // images this prompt carries; holds only an "images" list
+              // Each row is the same images object a WorkflowConfig take's extended_media holds - see
+              // dx_workflow_configs.example.jsonc: "order" is a slot number, "name" its label, "id" minted
+              // when a slot gains a file, plus "use_for_dim" and "force_div_by". Unknown keys are dropped.
+              "images": []
+            }
           }
         ]
       }
