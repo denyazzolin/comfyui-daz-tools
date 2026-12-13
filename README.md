@@ -24,10 +24,11 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
-> **What's new in v5.4**
+> **What's new in v5.5**
 >
-> - **Know which take is rendering.** While a workflow runs, the node shows the take it is generating, right below the Prompt Editor button.
-> - **Remember what you just made.** When the run ends, that line switches to the last take you ran, so you can browse other takes in the dropdowns and still know which one produced the result on screen.
+> - **More reference media.** A take now holds up to 8 images and 3 audio clips.
+> - **Spot images the model can't use as they are.** On the WAN, LTX and MiniMax H3 editors, an image whose width or height isn't a multiple of the model's size step (16 for WAN, 32 for LTX and H3) gets a yellow slot number and a "not div by" note.
+> - **Fix them with one tick.** Tick **force div by** on a flagged image and it is scaled down to the nearest size that fits, keeping its shape, with the new size shown under the original. If the image is also resized by the take's scale rule, both happen in one step, so it is only resampled once.
 
 These nodes let you store named workflow configurations **"scenes"** — models, prompts, dimensions, LoRAs, and sampling parameters — and switch between them using a dropdown. When you select a scene, the node loads all the models, vae, loras, etc and sends every value downstream automatically for you to wire to your ComfyUI workflows. There is no need to rewire anything when switching between scenes in a given workflow.
 
