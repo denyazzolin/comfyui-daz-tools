@@ -2803,7 +2803,7 @@ export function buildWorkflowConfigExtension(cfg) {
                   style="${emCtlS};right:6px;top:6px;${emReadS}">\u2014</span>
                 ${imageDivisor ? `<span id="daz-em-images-grid" data-em-ctl="1"
                   title="This image's width or height is not a multiple of ${imageDivisor}"
-                  style="${emCtlS};left:6px;top:6px;${emReadS};color:#d8b13a;display:none">not divisible by ${imageDivisor}</span>` : ''}
+                  style="${emCtlS};left:6px;top:6px;${emReadS};color:#d8b13a;display:none">not div by ${imageDivisor}</span>` : ''}
                 <span id="daz-em-images-resized" data-em-ctl="1"
                   title="The size this slot is resized to by the take's dimensions rule"
                   style="${emCtlS};right:6px;top:24px;${emReadS};${emResizeS}"></span>
