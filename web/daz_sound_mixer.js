@@ -197,6 +197,12 @@ function loadAudioMeta(filename) {
   const p = (async () => {
     try {
       const res = await fetch(`/view?filename=${encodeURIComponent(filename)}&type=input`)
+      if (res.status === 404) {
+        // Not remembered: a later upload can bring the file back under the
+        // same name, and that one must be fetched rather than written off.
+        _audioMetaCache.delete(filename)
+        return { peaks: null, duration: 0, buffer: null, error: true, missing: true }
+      }
       if (!res.ok) throw new Error(String(res.status))
       const bytes = await res.arrayBuffer()
       const ctx = audioContext()
@@ -327,14 +333,14 @@ function schedulePreview(buffer, cropStart, playDur, gain, when = 0, opts = {}) 
 }
 
 function drawWave(canvas, peaks, color, opts = {}) {
-  const { errored, cropStart = 0, cropEnd = 0, dur = 0, fadeIn = 0, fadeOut = 0 } = opts
+  const { errored, missing, cropStart = 0, cropEnd = 0, dur = 0, fadeIn = 0, fadeOut = 0 } = opts
   const ctx = canvas.getContext("2d")
   const w = canvas.width, h = canvas.height
   ctx.clearRect(0, 0, w, h)
   if (!peaks) {
     ctx.fillStyle = errored ? "#c66" : "#666"
     ctx.font = "11px sans-serif"
-    ctx.fillText(errored ? "could not decode" : "decoding…", 6, h / 2 + 4)
+    ctx.fillText(missing ? "file missing" : errored ? "could not decode" : "decoding…", 6, h / 2 + 4)
     return
   }
   const mid = h / 2
@@ -555,6 +561,9 @@ function openMixEditor(node) {
     closeActivePopup?.()
     clearTimeout(errorTimer)
     document.removeEventListener("keydown", onKeyDown)
+    // The decoded audio only serves the editor's waveforms and previews (the
+    // node reads the files from disk when it runs), so it goes with the editor.
+    for (const s of Object.values(state.sources)) if (s.filename) _audioMetaCache.delete(s.filename)
   }, { closeOnBackdropClick: false })
 
   function currentDuration() {
@@ -720,6 +729,11 @@ function openMixEditor(node) {
   })
   discardMovieBtn.style.display = "none"
   header.appendChild(discardMovieBtn)
+  // Only shown while there is a sound to discard; renderSources keeps it so.
+  const discardAudiosBtn = mkBtn("Discard Audios", { danger: true, onClick: () => discardAudios() })
+  discardAudiosBtn.style.display = "none"
+  header.appendChild(discardAudiosBtn)
+  header.appendChild(mkBtn("Clear All", { danger: true, onClick: () => clearAll() }))
   const durLabel = document.createElement("label")
   durLabel.style.cssText = "display:flex; align-items:center; gap:6px; color:#aaa;"
   durLabel.append("Duration (s)")
@@ -856,6 +870,11 @@ function openMixEditor(node) {
     if (!filename) return
     if (meta[sourceId] && meta[sourceId]._filename === filename) return
     loadAudioMeta(filename).then((res) => {
+      // The box may have been deleted, or given another file, while this was
+      // loading; holding on to the result would only keep its audio in memory.
+      if (state.sources[sourceId]?.filename !== filename) return
+      // A missing file (`res.missing`) is kept, greyed out, rather than
+      // dropped: the mix stays as it was until the file is uploaded again.
       meta[sourceId] = { ...res, _filename: filename }
       renderSources()
       renderTimeline()
@@ -895,7 +914,9 @@ function openMixEditor(node) {
       if (!src) return
       try {
         const filename = await uploadAudioFile(file)
+        const previous = src.filename
         src.filename = filename
+        releaseUnusedAudio([previous])
         if (!src.label) src.label = file.name.replace(/\.[^.]+$/, "")
         src.crop_start_s = 0
         src.crop_end_s = 0
@@ -916,13 +937,50 @@ function openMixEditor(node) {
     // Its play button is about to disappear, so anything it started would
     // otherwise keep sounding with no way to stop it.
     if (playingId === `src:${id}`) stopAll()
+    const filename = state.sources[id]?.filename
     delete state.sources[id]
     delete meta[id]
+    releaseUnusedAudio([filename])
     state.blocks = state.blocks.filter((b) => b.source !== id)
     if (selectedBlockId && !state.blocks.some((b) => b.id === selectedBlockId)) selectedBlockId = null
     persist()
     renderSources()
     renderTimeline()
+  }
+
+  // Decoded audio is held by the page for as long as the tab is open, whatever
+  // workflows run in between, so a sound the editor lets go of is dropped
+  // there too — unless another box in this mix still plays the same file.
+  function releaseUnusedAudio(filenames) {
+    const used = new Set(Object.values(state.sources).map((s) => s.filename))
+    for (const f of filenames) if (f && !used.has(f)) _audioMetaCache.delete(f)
+  }
+
+  // Blocks can't outlive their sounds, so the timeline goes with them.
+  function discardAudios() {
+    stopAll()
+    const filenames = Object.values(state.sources).map((s) => s.filename)
+    state.sources = {}
+    for (const k of Object.keys(meta)) delete meta[k]
+    releaseUnusedAudio(filenames)
+    state.blocks = []
+    selectedBlockId = null
+    persist()
+    renderSources()
+    renderTimeline()
+  }
+
+  // A fresh start: sounds, timeline and movie. The saved-mix name goes too,
+  // or the next Save would quietly overwrite the file this mix came from.
+  function clearAll() {
+    state.movie_filename = ""
+    state.movie_fps = 0
+    state.movie_play_audio = false
+    closeVideoPanel()
+    state.save_folder = ""
+    state.save_name = ""
+    refreshTitle()
+    discardAudios()
   }
 
   function buildAddTile() {
@@ -954,6 +1012,11 @@ function openMixEditor(node) {
   function buildSourceBox(id) {
     const src = state.sources[id]
     const hasFile = !!src.filename
+    // The file has gone from ComfyUI's input folder. The box stays, greyed
+    // out, with only Upload and Delete live, so the mix is kept as it was
+    // until the file is brought back or the box is let go.
+    const missing = !!meta[id]?.missing
+    const usable = hasFile && !missing
     const color = colorFor(src)
 
     const el = document.createElement("div")
@@ -961,7 +1024,7 @@ function openMixEditor(node) {
       border:1px solid #3a3a3a; border-radius:5px; padding:8px; display:flex; flex-direction:column; gap:5px;
       background:#262626;
     `
-    el.draggable = hasFile
+    el.draggable = usable
     // Interactive controls (crop sliders, canvas click-to-crop, buttons) must
     // not be hijacked into starting the box's own HTML5 drag — a custom-styled
     // range thumb can otherwise lose its native drag recognition and the
@@ -974,7 +1037,7 @@ function openMixEditor(node) {
     el.addEventListener("mousedown", (ev) => {
       suppressBoxDrag = !!ev.target.closest?.("input, canvas, button, label")
     })
-    if (hasFile) {
+    if (usable) {
       el.addEventListener("dragstart", (ev) => {
         if (suppressBoxDrag) { ev.preventDefault(); return }
         ev.dataTransfer.setData("text/plain", id)
@@ -1004,7 +1067,7 @@ function openMixEditor(node) {
     labelInput.type = "text"
     labelInput.placeholder = "Label"
     labelInput.value = src.label || ""
-    labelInput.disabled = !hasFile
+    labelInput.disabled = !usable
     labelInput.style.cssText = "flex:1; min-width:0; background:#1a1a1a; color:#ddd; border:1px solid #444; border-radius:3px; padding:2px 4px;"
     labelInput.addEventListener("change", () => {
       src.label = labelInput.value
@@ -1083,7 +1146,7 @@ function openMixEditor(node) {
       inp.type = "number"
       inp.step = String(CROP_STEP)
       inp.min = "0"
-      inp.disabled = !hasFile
+      inp.disabled = !usable
       inp.className = "daz-sm-num" // suppresses the spin buttons; see ensureNumberInputStyles
       // border-box so the declared width is the whole footprint — with the
       // Fade checkbox now sharing this row, content-box padding/border would
@@ -1098,7 +1161,7 @@ function openMixEditor(node) {
     const fadeChk = document.createElement("input")
     fadeChk.type = "checkbox"
     fadeChk.checked = !!src.fade_mode
-    fadeChk.disabled = !hasFile
+    fadeChk.disabled = !usable
     fadeChk.style.cssText = "margin:0;"
     fadeLbl.appendChild(fadeChk)
     fadeLbl.append("Fade")
@@ -1136,7 +1199,7 @@ function openMixEditor(node) {
       }
       if (hasFile) {
         drawWave(canvas, m?.peaks || null, color, {
-          errored: m?.error, cropStart: cs, cropEnd: ce, fadeIn: fi, fadeOut: fo, dur,
+          errored: m?.error, missing, cropStart: cs, cropEnd: ce, fadeIn: fi, fadeOut: fo, dur,
         })
       } else {
         drawWave(canvas, new Float32Array(1), "#3a3a3a")
@@ -1234,6 +1297,9 @@ function openMixEditor(node) {
 
     refresh()
 
+    // Everything above the buttons, which stay at full strength.
+    if (missing) for (const part of [filenameEl, labelRow, waveWrap, startEndRow]) part.style.opacity = "0.4"
+
     const btnRow = document.createElement("div")
     btnRow.style.cssText = "display:flex; gap:6px; margin-top:2px;"
     const playBtnId = `src:${id}`
@@ -1264,6 +1330,7 @@ function openMixEditor(node) {
     sourcesGrid.innerHTML = ""
     sourcePlayheads.clear()
     const ids = Object.keys(state.sources)
+    discardAudiosBtn.style.display = ids.some((id) => state.sources[id].filename) ? "" : "none"
     for (const id of ids) sourcesGrid.appendChild(buildSourceBox(id))
     if (ids.length < MAX_SOURCES) {
       const tile = buildAddTile()
@@ -1334,7 +1401,7 @@ function openMixEditor(node) {
     if (!videoState?.listEl) return
     const list = videoState.listEl
     list.innerHTML = ""
-    const ids = Object.keys(state.sources).filter((id) => state.sources[id].filename)
+    const ids = Object.keys(state.sources).filter((id) => state.sources[id].filename && !meta[id]?.missing)
     if (ids.length === 0) {
       const empty = document.createElement("div")
       empty.style.cssText = "color:#888;"
@@ -1746,7 +1813,7 @@ function openMixEditor(node) {
   }
 
   function addAllSources() {
-    const ids = Object.keys(state.sources).filter((id) => state.sources[id].filename)
+    const ids = Object.keys(state.sources).filter((id) => state.sources[id].filename && !meta[id]?.missing)
     if (ids.length === 0) return
     const free = freeRows(state, ids.length)
     if (free.length < ids.length) {
@@ -1761,7 +1828,7 @@ function openMixEditor(node) {
   }
 
   function openAddPopup() {
-    const ids = Object.keys(state.sources).filter((id) => state.sources[id].filename)
+    const ids = Object.keys(state.sources).filter((id) => state.sources[id].filename && !meta[id]?.missing)
     const { box: pbox, close: closePopup } = overlayShell(320, () => { closeActivePopup = null })
     closeActivePopup = closePopup
     const close = closePopup
@@ -2061,7 +2128,9 @@ function openMixEditor(node) {
       })
     }
 
+    const previous = Object.values(state.sources).map((s) => s.filename)
     state.sources = sources
+    releaseUnusedAudio(previous)
     state.blocks = normalizeBlocks(blocks) // repairs rows, drops any overflow
     const gain = Number(mix.overall_gain)
     state.overall_gain = Number.isFinite(gain) && gain >= 0 ? gain : 1.0
@@ -2403,6 +2472,9 @@ function openMixEditor(node) {
       const cropEnd = src.crop_end_s > 0 ? src.crop_end_s : (m?.duration || 0)
       const cropDur = Math.max(0.05, cropEnd - cropStart)
       const color = colorFor(src)
+      // Its source file is missing: greyed out and pinned where it is, but
+      // still selectable so it can be deleted.
+      const missing = !!m?.missing
 
       const blockEl = document.createElement("div")
       blockEls.set(blk.id, blockEl)
@@ -2410,7 +2482,8 @@ function openMixEditor(node) {
       const label = `${src.label || src.filename} (${(blk.start_s || 0).toFixed(2)}s)`
       blockEl.style.cssText = `
         position:absolute; top:2px; bottom:2px; left:${(blk.start_s || 0) * ppS}px; width:${cropDur * ppS}px;
-        background:${color}; border-radius:3px; cursor:grab; overflow:hidden;
+        background:${color}; border-radius:3px; cursor:${missing ? "default" : "grab"}; overflow:hidden;
+        opacity:${missing ? 0.4 : 1};
         border:2px solid ${selected ? "#fff" : "transparent"}; box-sizing:border-box;
         font-size:10px; color:#111; padding:2px 4px; white-space:normal; overflow-wrap:break-word; line-height:1.2;
       `
@@ -2421,6 +2494,7 @@ function openMixEditor(node) {
           for (const [bid, el] of blockEls) el.style.borderColor = bid === blk.id ? "#fff" : "transparent"
           renderButtonRow()
         }
+        if (missing) return
         const startX = ev.clientX
         const origStart = blk.start_s || 0
         const maxStart = currentDuration()
@@ -2539,6 +2613,7 @@ function openMixEditor(node) {
       startInput.min = "0"
       startInput.value = (selBlock.start_s || 0).toFixed(3)
       startInput.style.cssText = "width:70px; background:#1a1a1a; color:#ddd; border:1px solid #444; border-radius:3px; padding:2px 4px;"
+      startInput.disabled = !!m?.missing // pinned, like the block itself
       startInput.addEventListener("change", () => {
         selBlock.start_s = Math.max(0, Number(startInput.value) || 0)
         persist()
@@ -2556,6 +2631,7 @@ function openMixEditor(node) {
       gainInput.min = "0"
       gainInput.value = selBlock.gain ?? 1.0
       gainInput.style.cssText = "width:60px; background:#1a1a1a; color:#ddd; border:1px solid #444; border-radius:3px; padding:2px 4px;"
+      gainInput.disabled = !!m?.missing
       gainInput.addEventListener("change", () => {
         selBlock.gain = Math.max(0, Number(gainInput.value))
         if (!Number.isFinite(selBlock.gain)) selBlock.gain = 1.0
@@ -2570,7 +2646,7 @@ function openMixEditor(node) {
     }
 
     if (state.blocks.length > 0) {
-      buttonRow.appendChild(mkBtn("Delete All", { danger: true, onClick: deleteAllBlocks }))
+      buttonRow.appendChild(mkBtn("Delete Timeline", { danger: true, onClick: deleteAllBlocks }))
     }
 
     const overallLbl = document.createElement("label")
@@ -2616,9 +2692,9 @@ function openMixEditor(node) {
   }
   document.addEventListener("keydown", onKeyDown)
 
-  // Reopening the editor rebuilds the movie panel from the remembered
-  // filename. Deliberately no duration-mismatch prompt here — that belongs
-  // to the moment a movie is chosen, not to every reopen.
+  // Loading a saved mix rebuilds the movie panel from the file's movie.
+  // Deliberately no duration-mismatch prompt here — that belongs to the
+  // moment a movie is chosen, not to loading one already matched.
   async function restoreMovie() {
     const filename = state.movie_filename
     if (!filename) return
@@ -2652,10 +2728,15 @@ function openMixEditor(node) {
     }
   }
 
-  persist() // write back any row de-duplication normalizeBlocks() applied on load
+  // A movie remembered by the node is forgotten rather than reloaded: the
+  // panel preloads the whole file, and a workflow carries the last one used
+  // whether or not it is wanted again. Loading a saved mix still brings its own.
+  state.movie_filename = ""
+  state.movie_fps = 0
+  state.movie_play_audio = false
+  persist() // also writes back any row de-duplication normalizeBlocks() applied on load
   renderSources()
   renderTimeline()
-  restoreMovie()
 }
 
 // ---------------------------------------------------------------------------
