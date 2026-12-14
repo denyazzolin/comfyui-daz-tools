@@ -24,6 +24,14 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
+> **What's new in v5.7** — all in the [Prompt Stack](#prompt-stack-manager-utils--prompt-stack-splitter-utils)
+>
+> - **Reference images for each prompt.** The stack's prompt editor has a **Reference Images** box with 8 image slots per prompt. Pick an image from ComfyUI's `input` folder or upload one, see it in the preview, and give it a name.
+> - **Images for the whole sequence.** A **General Reference Images** box below it holds 8 slots shared by the sequence. Any prompt without images of its own uses these instead.
+> - **Get the images into your workflow.** The Prompt Stack Splitter has a new `extended_media` output. Wire it into the [Media Splitter](#media-splitter-utils) and each slot comes out on its own `image_1`…`image_8` output, labelled with its name.
+> - **12 prompts per sequence.** Up from 10, with matching `prompt_seq_11` and `prompt_seq_12` outputs.
+> - **An H3 Image class** for stacks, and new prompts now start as **Simple**, whatever the class.
+>
 > **What's new in v5.6** — all in the [Sound Mixer](#sound-mixer-audio)
 >
 > - **Start over in one click.** **Discard Audios** clears the sounds and the timeline, and **Clear All** also clears the movie. The old **Delete All** is now **Delete Timeline**, which clears only the timeline.
@@ -391,7 +399,7 @@ This sequencing is particularly useful for video workflows made up of several se
 - **Prompt Stack Splitter** takes one `DX_PROMPT_SET` input and unpacks it into `master_prmt`, `pos_prompt`, `neg_prompt`, `is_relay_prompt`, and `trail_prmt` (STRING/STRING/STRING/BOOLEAN/STRING), using the same master+positive combination rule as the WorkflowConfig nodes' prompt handling. `pos_prompt` already has the Qualifiers (trail) prompt merged onto its end; `trail_prmt` externalizes that same text on its own for wiring separately. Feed it `None` (an unused slot) and it outputs `("", "", "", False, "")`, plus an empty `extended_media`.
   A sixth output, `extended_media` (`DX_EXTENDED_MEDIA`), carries the prompt's **Reference Images** for the [Media Splitter](#media-splitter-utils): editor slot 1 comes out on `image_1`, up to slot 8 on `image_8`, each loaded as it is, with no resize. A prompt with at least one image of its own hands on only its own; one with none hands on its sequence's **General Reference Images** instead. With neither, and for the External Prompt and an unused slot, it hands on an empty one, so every image output of the Media Splitter is empty. A slot whose file is gone from the input folder stops the run with an error naming the slot. A Prompt Stack Splitter saved in a workflow before this output was added doesn't show it: delete the node and add it again, then reconnect its links.
 
-Stacks are stored in a single file, `dx_prompt_stacks.json` inside `.dx_mgr/`, alongside the movie files. Unlike WorkflowConfig, there's no per-class node or movie-file switching — one node handles every class, and a stack's **Class** (`Wan 2.2`, `LTX 2.3`, `LTX 2.5`, `Images`, `Krea2`, `Flux2 Klein 9B`, `Qwen Image`, `Chroma`, `Z-Image Turbo`, `FLux 2`, `Wan Image`, `MiniMax H3`, or none) is just an informational tag you can filter by.
+Stacks are stored in a single file, `dx_prompt_stacks.json` inside `.dx_mgr/`, alongside the movie files. Unlike WorkflowConfig, there's no per-class node or movie-file switching — one node handles every class, and a stack's **Class** (`Wan 2.2`, `LTX 2.3`, `LTX 2.5`, `Images`, `Krea2`, `Flux2 Klein 9B`, `Qwen Image`, `Chroma`, `Z-Image Turbo`, `FLux 2`, `Wan Image`, `MiniMax H3`, `H3 Image`, or none) is just an informational tag you can filter by. Whatever the class, a new prompt starts as **Simple**.
 
 #### Prompt Stack Manager panel
 
