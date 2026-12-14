@@ -13,6 +13,11 @@
 // historyKey names the take the editor is opened on, so its Undo history
 //   outlives the editor (a string, or a function returning one). In stack mode
 //   it names the sequence and each prompt slot's index is appended to it.
+// stackMode.referenceImages = { slots } adds a Reference Images box beside the
+//   editor, editing each prompt's extended_media.images (order = slot number).
+// stackMode.sequenceMedia is the sequence's own extended_media: with
+//   referenceImages it gets a General Reference Images box below that one, and
+//   onSave hands it back as extended_media.
 
 ;(function () {
   'use strict'
@@ -36,7 +41,45 @@
   ]
 
   // Max prompt slots in stack mode — mirrors PromptStackManager's MAX_PROMPTS.
-  const MAX_STACK_PROMPTS = 10
+  const MAX_STACK_PROMPTS = 12
+
+  // ── Reference Images box (stack mode) ─────────────────────────────────────
+  // Same look as the WorkflowConfig editor's "Reference Image and Audio" box,
+  // images pane only. The styles are copied from daz_workflow_config_shared.js.
+  const RI_COL_W   = 412   // that box's width: one of the WorkflowConfig editor's three columns
+  const RI_SEL     = 'flex:1;background:#111;color:#ddd;border:1px solid #555;border-radius:4px;' +
+                     'font-size:11px;font-family:monospace;padding:1px 3px;min-width:0'
+  const RI_UPLOAD  = 'font-family:monospace;font-size:11px;padding:2px 6px;background:#111;color:#ccc;' +
+                     'border:1px solid #555;border-radius:3px;cursor:pointer;white-space:nowrap;flex-shrink:0'
+  const RI_NAME    = 'background:#111;color:#ddd;border:1px solid #555;border-radius:3px;' +
+                     'font-size:11px;font-family:monospace;padding:1px 3px'
+  const RI_READ    = 'color:#aaa;font-size:11px;font-family:monospace;' +
+                     'background:rgba(0,0,0,0.55);padding:0 4px;border-radius:3px'
+  const RI_BOX     = 'position:relative;width:100%;height:340px;background:#2a2a2a;' +
+                     'border:1px solid #444;border-radius:3px;overflow:hidden'
+  const RI_LAYER   = 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center'
+  const RI_CTL     = 'position:absolute;z-index:2'
+  const RI_CLEAR   = 'font-family:monospace;font-size:10px;padding:1px 7px;background:#111;color:#666;' +
+                     'border:1px solid #444;border-radius:3px;cursor:pointer'
+  const RI_SLOT_BASE = 'font-family:monospace;font-size:10px;padding:1px 7px;border-radius:3px;'
+  function riSlotStyle(selected, has) {
+    return RI_SLOT_BASE +
+      (selected ? 'cursor:pointer;border:1px solid #2a8050;background:#1a5c35;'
+                : 'cursor:pointer;border:1px solid #444;background:transparent;') +
+      (!has ? 'color:#888' : selected ? 'color:#cde' : 'color:#8a8')
+  }
+  const RI_EXT = ['.png', '.jpg', '.jpeg', '.jfif', '.webp', '.avif', '.bmp', '.gif',
+                  '.tif', '.tiff', '.tga', '.exr', '.hdr', '.ico', '.ppm', '.pgm', '.psd']
+
+  // Same scheme as the WorkflowConfig editor's media ids: 12 hex characters.
+  function newMediaId() {
+    try {
+      const u = crypto?.randomUUID?.()
+      if (u) return u.replace(/-/g, '').slice(0, 12)
+    } catch (e) {}
+    return (Math.random().toString(36).slice(2) +
+            Date.now().toString(36)).replace(/[^a-z0-9]/g, '').slice(0, 12)
+  }
 
   // Undo history, per historyKey, for the life of the page: the prompt as it
   // was at each Save, oldest first, and a cursor on the one the take holds.
@@ -496,8 +539,10 @@
 
   // ── Main open ─────────────────────────────────────────────────────────────
 
+  // defaultPromptType is what a prompt with no (or an unknown) type opens as.
   function open({ detail, onSave, defaultNegativePrompt = '', defaultMasterPrompt = '',
-                  defaultTrailPrompt = '', workflowType = '', stackMode = null, historyKey = null }) {
+                  defaultTrailPrompt = '', workflowType = '', stackMode = null, historyKey = null,
+                  defaultPromptType = 'smart' }) {
     if (_overlay) _overlay.remove()
 
     const resolvedDefaultMaster = resolveTypedDefault(defaultMasterPrompt, workflowType)
@@ -514,21 +559,24 @@
     const fPosition = v => (v && typeof v === 'object' && (v.position === 'before' || v.position === 'after'))
                              ? v.position : 'before'
     const fType     = v => {
-      const t = (v && typeof v === 'object') ? (v.type || 'smart') : 'smart'
-      return VALID_PROMPT_TYPES.has(t) ? t : 'smart'
+      const t = (v && typeof v === 'object') ? v.type : null
+      return VALID_PROMPT_TYPES.has(t) ? t : (VALID_PROMPT_TYPES.has(defaultPromptType) ? defaultPromptType : 'smart')
     }
 
     // 'index' is a numeric per-sequence identity assigned server-side (not
     // shown in this UI) — passed through untouched when present so editing
     // a sequence here doesn't strip it and cause the backend to treat an
-    // existing slot as new on the next save.
+    // existing slot as new on the next save. extended_media is carried the
+    // same way: this editor does not edit it, but a save must not drop it.
     function normalizeStackPrompt(p) {
+      const images = p?.extended_media?.images
       return {
         label:           p?.label || '',
         master_prompt:   { ...(p?.master_prompt   || {}) },
         positive_prompt: { ...(p?.positive_prompt || {}) },
         negative_prompt: { ...(p?.negative_prompt || {}) },
         trail_prompt:    { ...(p?.trail_prompt    || {}) },
+        extended_media:  { images: Array.isArray(images) ? images.map(i => ({ ...i })) : [] },
         ...(Number.isInteger(p?.index) ? { index: p.index } : {}),
       }
     }
@@ -655,18 +703,234 @@
       'background:rgba(0,0,0,0.75);z-index:10000;' +
       'display:flex;align-items:center;justify-content:center')
 
+    // stackMode.referenceImages = { slots } puts a Reference Images box in a
+    // column of its own beside the editor. It is built once rather than in
+    // render(), which empties the editor column on every change.
+    const refImages = stackMode?.referenceImages
+      ? { slots: Math.max(1, parseInt(stackMode.referenceImages.slots) || 8) } : null
+    const frameCss = 'background:#1a1a1a;border:1px solid #444;border-radius:6px;' +
+      'font-family:monospace;font-size:12px;color:#ddd;'
+
     const panel = el('div',
-      'background:#1a1a1a;border:1px solid #444;border-radius:6px;' +
-      `width:${stackMode ? 680 : 640}px;max-height:97vh;overflow-y:auto;overflow-x:hidden;` +
-      'font-family:monospace;font-size:12px;color:#ddd;' +
+      (refImages ? 'flex:none;max-height:calc(97vh - 2px);' : frameCss + 'max-height:97vh;') +
+      `width:${stackMode ? 816 : 640}px;overflow-y:auto;overflow-x:hidden;` +
       'display:flex;flex-direction:column')
 
-    _overlay.appendChild(panel)
+    let mediaCol = null
+    if (refImages) {
+      const shell = el('div', frameCss + 'display:flex;max-height:97vh;overflow:hidden')
+      mediaCol = el('div',
+        `flex:none;width:${RI_COL_W + 20}px;box-sizing:border-box;padding:10px;` +
+        'max-height:calc(97vh - 2px);overflow-y:auto;overflow-x:hidden')
+      shell.append(panel, el('div', 'flex:none;width:1px;background:#54af7b;margin:10px 0'), mediaCol)
+      shell.addEventListener('click', e => e.stopPropagation())
+      _overlay.appendChild(shell)
+    } else {
+      _overlay.appendChild(panel)
+    }
     document.body.appendChild(_overlay)
     panel.addEventListener('click', e => e.stopPropagation())
     // Typing and the clear/default buttons don't re-render, so Undo's state
     // follows the field handlers, which run before these do.
     for (const ev of ['input', 'change', 'click']) panel.addEventListener(ev, () => updateUndoBtn())
+
+    // ── Reference Images boxes ────────────────────────────────────────────
+    // Each box edits one extended_media block's images rows, one per filled
+    // slot, with order = the slot number: the active prompt's own, and, below
+    // it, the sequence's general ones that a prompt with none falls back on.
+    // The controls are only a view: they are repainted from the rows, and every
+    // pick writes straight back into them, so switching prompts needs no
+    // stashing and Cancel drops it all with the rest of the editor's copy.
+    // stackMode.sequenceMedia is the sequence's block. Left out, there is no
+    // general box and the save hands no general images back.
+    const copyMedia = m => ({ images: Array.isArray(m?.images) ? m.images.map(i => ({ ...i })) : [] })
+    let seqMedia  = stackMode?.sequenceMedia ? copyMedia(stackMode.sequenceMedia) : null
+    let riFiles   = []
+    let riFilesV  = 0      // bumped on every listing, so the pickers know to refill
+    const riBoxes = []
+    const riPaint = () => riBoxes.forEach(b => b.paint())
+
+    // A filled slot keeps its row (and its id) through a re-pick; a new file
+    // starts without "force div by", as it does in the WorkflowConfig editor.
+    // An emptied slot loses its row entirely.
+    function riPut(list, slot, file) {
+      const i = list.findIndex(r => r && Number(r.order) === slot)
+      if (!file) {
+        if (i >= 0) list.splice(i, 1)
+      } else if (i >= 0) {
+        const r = list[i]
+        if (r.image_path !== file) { r.image_path = file; r.force_div_by = false }
+        if (!r.id) r.id = newMediaId()
+      } else {
+        list.push({ name: '', id: newMediaId(), order: slot, image_path: file,
+                    use_for_dim: false, force_div_by: false })
+        list.sort((a, b) => Number(a.order) - Number(b.order))
+      }
+    }
+
+    async function riLoadFiles() {
+      try {
+        const r = await fetch('/daz/folder-files?folder=input')
+        const files = r.ok ? await r.json() : []
+        riFiles = Array.isArray(files) ? files : []
+      } catch (e) {
+        riFiles = []
+      }
+      riFilesV++
+    }
+
+    // One box, added to host. media() returns the extended_media block it
+    // edits right now; when that changes to another block, the box goes back
+    // to its first slot. bg colours the box itself.
+    function makeRefBox(host, title, media, bg = '') {
+      let slot   = 1
+      let shown  = null    // the block last painted
+      const box  = el('div', 'margin-bottom:10px')
+      const q    = s => box.querySelector(`[data-ri="${s}"]`)
+      const list = () => {
+        const m = media()
+        if (!Array.isArray(m.images)) m.images = []
+        return m.images
+      }
+      const row  = n => list().find(r => r && Number(r.order) === n)
+      const file = n => String(row(n)?.image_path || '')
+
+      let slotBtns = ''
+      for (let n = 1; n <= refImages.slots; n++) {
+        slotBtns += `<button type="button" data-ri-slot="${n}" style="${riSlotStyle(false, false)}">${n}</button>`
+      }
+      box.innerHTML = `
+        <fieldset style="border:1px solid #444;border-radius:4px;padding:7px 8px;margin:0;min-width:0;box-sizing:border-box;overflow:hidden${bg ? `;background:${bg}` : ''}">
+          <legend style="color:#888;font-size:11px;padding:0 5px;font-family:monospace">${esc(title)}</legend>
+          <div style="display:flex;gap:4px;align-items:center;margin-bottom:6px">
+            <div style="display:flex;gap:2px;flex-shrink:0">${slotBtns}</div>
+            <select data-ri="sel" style="${RI_SEL}"></select>
+            <button data-ri="upload" style="${RI_UPLOAD}">Upload\u2026</button>
+            <input data-ri="upload-input" type="file" accept="image/*" style="display:none">
+          </div>
+          <div style="${RI_BOX}">
+            <div style="${RI_LAYER}">
+              <img data-ri="img" style="display:none;width:100%;height:100%;object-fit:contain">
+              <span data-ri="ph" style="color:#555;font-size:11px">Image preview here</span>
+            </div>
+            <span data-ri="size" style="${RI_CTL};right:6px;top:6px;${RI_READ}">\u2014</span>
+            <input data-ri="name" type="text" maxlength="40" placeholder="name"
+              title="A label for this slot, carried with the file"
+              style="${RI_CTL};right:54px;bottom:6px;width:66px;${RI_NAME}">
+            <button data-ri="clear" style="${RI_CTL};right:6px;bottom:6px;${RI_CLEAR}">clear</button>
+          </div>
+          <div data-ri="err" style="color:#f88;font-size:11px;margin-top:4px;min-height:0"></div>
+        </fieldset>`
+      host.appendChild(box)
+
+      // The still's own size, read off the element once it has decoded.
+      function paintSize() {
+        const img = q('img')
+        const ok  = file(slot) && img.getAttribute('src') && img.complete && img.naturalWidth
+        q('size').textContent = ok ? `${img.naturalWidth} x ${img.naturalHeight}` : '\u2014'
+      }
+
+      function paint() {
+        list()
+        if (media() !== shown) {
+          shown = media()
+          slot  = 1
+        }
+        box.querySelectorAll('[data-ri-slot]').forEach(b => {
+          const n = Number(b.dataset.riSlot)
+          b.setAttribute('style', riSlotStyle(n === slot, !!file(n)))
+        })
+        const f = file(slot)
+
+        // Refilled only when the listing or the file changed. The file on the
+        // slot is listed even when the folder no longer has it, so a prompt
+        // never loses it just by being shown.
+        const sel = q('sel')
+        const key = `${riFilesV}|${f}`
+        if (sel.dataset.key !== key) {
+          const files = riFiles.filter(x => RI_EXT.some(e => x.toLowerCase().endsWith(e)))
+          if (f && !files.includes(f)) files.unshift(f)
+          sel.innerHTML = '<option value="">\u2014 no image \u2014</option>' +
+            files.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('')
+          sel.dataset.key = key
+        }
+        sel.value = f
+
+        const img = q('img')
+        const src = f ? `/view?filename=${encodeURIComponent(f)}&type=input` : ''
+        if ((img.getAttribute('src') || '') !== src) {
+          if (src) img.src = src
+          else img.removeAttribute('src')
+        }
+        img.style.display = f ? 'block' : 'none'
+        q('ph').style.display = f ? 'none' : ''
+        paintSize()
+
+        const nm = q('name')
+        nm.value    = row(slot)?.name || ''
+        nm.disabled = !f
+      }
+
+      box.querySelectorAll('[data-ri-slot]').forEach(b => b.addEventListener('click', () => {
+        slot = Number(b.dataset.riSlot)
+        paint()
+      }))
+      q('sel').addEventListener('change', e => {
+        riPut(list(), slot, e.target.value)
+        paint()
+      })
+      q('clear').addEventListener('click', () => {
+        riPut(list(), slot, '')
+        paint()
+      })
+      q('name').addEventListener('input', e => {
+        const r = row(slot)
+        if (r) r.name = e.target.value
+      })
+      q('img').addEventListener('load', paintSize)
+      q('upload').addEventListener('click', () => q('upload-input').click())
+      q('upload-input').addEventListener('change', async e => {
+        const f = e.target.files?.[0]
+        e.target.value = ''
+        if (!f) return
+        // The slot the upload was started on, even if another prompt or slot
+        // is on screen by the time it lands.
+        const into = list()
+        const at   = slot
+        const btn  = q('upload')
+        const err  = q('err')
+        btn.textContent = 'Uploading\u2026'
+        btn.disabled    = true
+        err.textContent = ''
+        try {
+          const fd = new FormData()
+          fd.append('image', f)
+          fd.append('type', 'input')
+          const r = await fetch('/upload/image', { method: 'POST', body: fd })
+          if (!r.ok) throw new Error(r.statusText)
+          const name = (await r.json()).name
+          await riLoadFiles()
+          riPut(into, at, name)
+        } catch (ex) {
+          err.textContent = `Upload failed: ${ex.message || ex}`
+        }
+        btn.textContent = 'Upload\u2026'
+        btn.disabled    = false
+        // The listing changed, so every box refills its picker.
+        riPaint()
+      })
+      riBoxes.push({ paint })
+    }
+
+    if (mediaCol) {
+      makeRefBox(mediaCol, 'Reference Images', () => {
+        const p = prompts[activeIdx]
+        if (!p.extended_media || typeof p.extended_media !== 'object') p.extended_media = { images: [] }
+        return p.extended_media
+      })
+      if (seqMedia) makeRefBox(mediaCol, 'General Reference Images', () => seqMedia, '#262626')
+      riLoadFiles().then(riPaint)
+    }
 
     // ── State helpers ─────────────────────────────────────────────────────
 
@@ -1013,6 +1277,7 @@
         positive_prompt: { text: writeSegments(segments, promptType, fps), type: promptType },
         negative_prompt: { text: negText },
         trail_prompt:    { text: trailText },
+        extended_media:  prev.extended_media,
         ...(Number.isInteger(prev.index) ? { index: prev.index } : {}),
       }
     }
@@ -1094,6 +1359,7 @@
         const result = await stackMode.onNewSequence()
         sequenceName = result.sequenceName || ''
         prompts      = (result.prompts && result.prompts.length ? result.prompts : [emptyStackPrompt()]).map(normalizeStackPrompt)
+        if (seqMedia) seqMedia = copyMedia(result.sequenceMedia)
         activeIdx    = 0
         if (result.fps)        fps         = fValue(result.fps)
         if (result.frameCount) totalFrames = Math.max(1, fValue(result.frameCount))
@@ -1571,6 +1837,8 @@
       footer.querySelector('#pe-show-full').addEventListener('click', () => specialPastePopup(fullPromptText(), false, true))
       footer.querySelector('#pe-cancel').addEventListener('click', () => doCancel())
       footer.querySelector('#pe-ok').addEventListener('click',     () => doSave())
+      // A prompt switch, add, delete or new sequence all come through here.
+      riPaint()
     }
 
     // ── Actions ───────────────────────────────────────────────────────────
@@ -1608,6 +1876,7 @@
         onSave({
           sequence_name: sequenceName,
           prompts:       prompts,
+          ...(seqMedia ? { extended_media: seqMedia } : {}),
           fps:           { value: fps },
           frame_count:   { value: totalFrames },
         })

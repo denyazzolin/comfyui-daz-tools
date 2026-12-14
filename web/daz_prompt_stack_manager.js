@@ -7,26 +7,31 @@
 
 import { app } from '../../scripts/app.js'
 
-const MAX_PROMPTS = 10
-const MAX_SEQUENCES = 10 // sequences per stack, capped to match MAX_PROMPTS
+const MAX_PROMPTS = 12
+const MAX_SEQUENCES = 10 // sequences per stack
 const PANEL_H = 360
 const NODE_W  = 340
-const NODE_H  = 520
+const NODE_H  = 560
 
 const EXTERNAL_PROMPT_LABEL = 'External Prompt'
 
 const VALID_PROMPT_TYPES = ['smart', 'beats', 'simple', 'timecode', 'h3']
+// What a prompt with no (or an unknown) type reads as, whatever the class —
+// mirrors the fallback in prompt_stack_base._normalize_prompt.
+const DEFAULT_PROMPT_TYPE = 'simple'
 const PROMPT_TYPE_LABELS = { smart: 'Smart', beats: 'Beats', simple: 'Simple', timecode: 'Timecode', h3: 'H3' }
 
 // Class filter display <-> stored class value
 const CLASS_FILTER_VALUES = [
   'All', 'Wan 2.2', 'LTX 2.3', 'LTX 2.5', 'Images',
   'Krea2', 'Flux2 Klein 9B', 'Qwen Image', 'Chroma', 'Z-Image Turbo', 'FLux 2', 'Wan Image', 'MiniMax H3',
+  'H3 Image',
 ]
 const CLASS_FILTER_TO_VALUE = {
   'All': '', 'Wan 2.2': 'Wan2.2', 'LTX 2.3': 'ltx2.3', 'LTX 2.5': 'ltx2.5', 'Images': 'ImageInference',
   'Krea2': 'krea2', 'Flux2 Klein 9B': 'klein9b', 'Qwen Image': 'qwen', 'Chroma': 'chroma',
   'Z-Image Turbo': 'zit', 'FLux 2': 'flux2', 'Wan Image': 'wan_img', 'MiniMax H3': 'm_h3',
+  'H3 Image': 'h3_img',
 }
 
 // Same set as the Class filter, but "All" -> "<no class>" (stored as ''),
@@ -45,6 +50,7 @@ const CLASS_CREATE_OPTIONS = [
   { label: 'FLux 2',          value: 'flux2' },
   { label: 'Wan Image',       value: 'wan_img' },
   { label: 'MiniMax H3',      value: 'm_h3' },
+  { label: 'H3 Image',        value: 'h3_img' },
 ]
 
 function classValueToLabel(value) {
@@ -246,8 +252,9 @@ app.registerExtension({
       return {
         label: '',
         master_prompt:   { text: '', position: 'before' },
-        positive_prompt: { text: '', type: 'smart' },
+        positive_prompt: { text: '', type: DEFAULT_PROMPT_TYPE },
         negative_prompt: { text: '' },
+        extended_media:  { images: [] },
       }
     }
 
@@ -457,9 +464,14 @@ app.registerExtension({
       window.DazPromptEditor.open({
         // A function: a new sequence created from the editor moves seqRaw
         historyKey: () => `stack|${sw.value}|${seqRaw}`,
+        defaultPromptType: DEFAULT_PROMPT_TYPE,
         stackMode: {
+          // Every class gets the Reference Images box, for now.
+          referenceImages: { slots: 8 },
           sequenceName: seqDetail.seq_name || '',
           prompts:      seqDetail.prompts || [],
+          // The sequence's general images, for its General Reference Images box.
+          sequenceMedia: seqDetail.extended_media,
           fps:          { value: liveFps() },
           frameCount:   { value: liveFrameCount() },
           activeIndex:  Number.isInteger(hooks.activeIndex) ? hooks.activeIndex : null,
@@ -486,6 +498,7 @@ app.registerExtension({
             await hooks.refreshSeqList(result.sequence)
             return {
               sequenceName: d.seq_name || '', prompts: d.prompts || [],
+              sequenceMedia: d.extended_media,
               fps: { value: liveFps() }, frameCount: { value: liveFrameCount() },
             }
           },
@@ -519,6 +532,7 @@ app.registerExtension({
               body: JSON.stringify({
                 label: sw.value, sequence: seqRaw,
                 sequence_name: updates.sequence_name, prompts: updates.prompts,
+                extended_media: updates.extended_media,
                 save_mode: 'current',
                 fps: liveFps(), frame_count: liveFrameCount(),
               }),
@@ -798,7 +812,8 @@ app.registerExtension({
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, sequence_name: values.name.trim(),
-                prompts: detail.prompts || [], save_mode: 'new_sequence',
+                prompts: detail.prompts || [], extended_media: detail.extended_media,
+                save_mode: 'new_sequence',
               }),
             })
             const result = await r.json()
@@ -880,7 +895,7 @@ app.registerExtension({
     // ── Panel render (read-only display) ────────────────────────────────────
 
     function promptPanelHtml(p, idx) {
-      const posType = VALID_PROMPT_TYPES.includes(p.positive_prompt?.type) ? p.positive_prompt.type : 'smart'
+      const posType = VALID_PROMPT_TYPES.includes(p.positive_prompt?.type) ? p.positive_prompt.type : DEFAULT_PROMPT_TYPE
       return `
         <div style="padding:4px 10px 0;color:#54af7b;font-size:10px;font-weight:bold">Prompt ${idx + 1}${p.label ? ` — ${esc(p.label)}` : ''}</div>
         <table style="font-family:monospace;font-size:12px;border-collapse:collapse;width:100%">
@@ -888,7 +903,7 @@ app.registerExtension({
           ${row('Positive',    trunc(p.positive_prompt?.text || ''))}
           ${row('Negative',    trunc(p.negative_prompt?.text || ''))}
           ${row('Qualifiers',  trunc(p.trail_prompt?.text || ''))}
-          ${row('Prompt Type', PROMPT_TYPE_LABELS[posType] || 'Smart')}
+          ${row('Prompt Type', PROMPT_TYPE_LABELS[posType])}
         </table>`
     }
 
