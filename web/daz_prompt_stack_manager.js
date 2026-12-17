@@ -1191,6 +1191,18 @@ app.registerExtension({
     const onDrawForeground = nodeType.prototype.onDrawForeground
     nodeType.prototype.onDrawForeground = function (ctx, canvas) {
       onDrawForeground?.apply(this, arguments)
+      // The panel fills the node down to its bottom edge, never under PANEL_H,
+      // so resizing the node resizes it, as the node's width already does
+      // y is the panel's top in the current frontend, last_y in older ones
+      const pw  = this.widgets?.find(w => w.name === 'promptStackPanel')
+      const top = pw?.y || pw?.last_y
+      if (this._dazWrap && top > 0) {
+        const h = Math.max(PANEL_H, Math.floor(this.size[1] - top - 8))
+        if (h !== this._dazPanelH) {
+          this._dazPanelH = h
+          this._dazWrap.style.height = `${h}px`
+        }
+      }
       const nowWired = isExternalPromptWired(this)
       if (nowWired !== this._dazLastExtWired) {
         this._dazLastExtWired = nowWired
