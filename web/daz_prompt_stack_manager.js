@@ -461,6 +461,7 @@ app.registerExtension({
       // created sequence, so onSave/onDeleteSequence always target whatever
       // sequence is currently loaded in the editor, not the one it opened on.
       let seqRaw = String(seqDetail.sequence)
+      const isNodeSeq = seqRaw === String(node._dazSeqRaw)
 
       // fps/frame_count are stack-wide and only time the editor's segments.
       // A wired input fills its box and locks it: with its source's field, or
@@ -481,8 +482,9 @@ app.registerExtension({
           prompts:      seqDetail.prompts || [],
           // The sequence's general images, for its General Reference Images box.
           sequenceMedia: seqDetail.extended_media,
-          sequenceWidth:  seqDetail.width ?? null,
-          sequenceHeight: seqDetail.height ?? null,
+          // On the node's own sequence, its live width/height are what a run uses, so they win
+          sequenceWidth:  (isNodeSeq && node._dazWidthWidget?.value)  || seqDetail.width  || null,
+          sequenceHeight: (isNodeSeq && node._dazHeightWidget?.value) || seqDetail.height || null,
           fps:          { value: fps, locked: fpsIn.wired },
           frameCount:   { value: frameCount, locked: fcIn.wired },
           activeIndex:  Number.isInteger(hooks.activeIndex) ? hooks.activeIndex : null,
