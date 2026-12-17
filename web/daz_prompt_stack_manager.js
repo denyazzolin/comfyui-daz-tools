@@ -922,7 +922,7 @@ app.registerExtension({
     function generalMediaHtml(node) {
       const files = mediaFiles(node._dazSeqMedia)
       const inner = files.length
-        ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${thumbsHtml(files, 4, 60, 80, n => `+ ${n} images`)}</div>`
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${thumbsHtml(files, 5, 60, 80, n => `+ ${n} images`)}</div>`
         : `<p style="margin:2px 0;text-align:center;color:#888;font-size:11px;font-family:monospace">No general reference images</p>`
       return `<div style="padding:4px 8px">${box('General Reference Images', inner)}</div>`
     }
