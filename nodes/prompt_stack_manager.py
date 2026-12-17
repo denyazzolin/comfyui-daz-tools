@@ -4,7 +4,7 @@ import json
 from .prompt_stack_base import (
     load_stacks, stack_labels, all_sequences, all_prompt_labels, make_label,
     _get_active_sequence, _normalize_prompt, _coerce_prompt_media, _resolve_dims,
-    _get_float, _get_int, store_frame_settings, MAX_PROMPTS, EXTERNAL_PROMPT_LABEL,
+    _get_float, _get_int, store_run_settings, MAX_PROMPTS, EXTERNAL_PROMPT_LABEL,
 )
 
 _NO_STACKS = "(no prompt stacks)"
@@ -76,12 +76,11 @@ class PromptStackManager:
 
         entry   = stacks[name]
         active  = _get_active_sequence(entry, sequence)
-        # Wired inputs win, and are saved to the stack for its editor to show
-        wired       = fps is not None or frame_count is not None
+        # The run's width/height, and fps/frame_count when wired, are saved
+        # to the stack: the node's fields and inputs win over what's stored
+        store_run_settings(name, sequence, width, height, fps, frame_count)
         fps         = _get_float(entry.get("fps") if fps is None else fps)
         frame_count = _get_int(entry.get("frame_count") if frame_count is None else frame_count)
-        if wired:
-            store_frame_settings(name, fps, frame_count)
         prompts = [_normalize_prompt(p) for p in active.get("prompts", [])][:MAX_PROMPTS]
         # The sequence's general images ride along on each of its prompts, for
         # the Prompt Stack Splitter to fall back on when a prompt has none.

@@ -273,21 +273,33 @@ def _migrate(stacks: dict, from_version: int) -> dict:
     return stacks
 
 
-def store_frame_settings(name: str, fps: float, frame_count: int) -> None:
-    """Save a stack's fps/frame_count when they differ from the stored ones:
-    the values a run got on the node's wired inputs."""
+def store_run_settings(name: str, sequence, width, height, fps=None, frame_count=None) -> None:
+    """Save what a run got on the node: its width/height into the active
+    sequence, and fps/frame_count into the stack when given (wired). Writes
+    only when something differs from the stored values."""
     stacks, meta_extra, effective = _load_file()
     entry = stacks.get(name)
     if not isinstance(entry, dict):
         return
-    fps, frame_count = _get_float(fps), _get_int(frame_count)
-    if _get_float(entry.get("fps")) == fps and _get_int(entry.get("frame_count")) == frame_count:
+    changed = False
+    active = _get_active_sequence(entry, sequence)
+    if active:  # {} when the stack has no sequence
+        for k, v in (("width", _coerce_dim(width)), ("height", _coerce_dim(height))):
+            if k not in active or _coerce_dim(active[k]) != v:
+                active[k] = v
+                changed = True
+    if fps is not None and _get_float(entry.get("fps")) != _get_float(fps):
+        entry["fps"] = _get_float(fps)
+        changed = True
+    if frame_count is not None and _get_int(entry.get("frame_count")) != _get_int(frame_count):
+        entry["frame_count"] = _get_int(frame_count)
+        changed = True
+    if not changed:
         return
-    entry["fps"], entry["frame_count"] = fps, frame_count
     try:
         _write_file(STACKS_FILE, stacks, meta_extra, effective)
     except Exception as e:
-        print(f"[DAZ TOOLS] PromptStack: could not save fps/frame_count — {e}")
+        print(f"[DAZ TOOLS] PromptStack: could not save the run's settings — {e}")
 
 
 # ── Sequence helpers ─────────────────────────────────────────────────────────
