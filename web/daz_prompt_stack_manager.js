@@ -25,13 +25,14 @@ const PROMPT_TYPE_LABELS = { smart: 'Smart', beats: 'Beats', simple: 'Simple', t
 const CLASS_FILTER_VALUES = [
   'All', 'Wan 2.2', 'LTX 2.3', 'LTX 2.5', 'Images',
   'Krea2', 'Flux2 Klein 9B', 'Qwen Image', 'Chroma', 'Z-Image Turbo', 'FLux 2', 'Wan Image', 'MiniMax H3',
-  'H3 Image',
+  'H3 Image', 'Flux 2 Klein', 'Flux 3', 'Flux 3 Klein', 'Moss Image', 'Ideogram',
 ]
 const CLASS_FILTER_TO_VALUE = {
   'All': '', 'Wan 2.2': 'Wan2.2', 'LTX 2.3': 'ltx2.3', 'LTX 2.5': 'ltx2.5', 'Images': 'ImageInference',
   'Krea2': 'krea2', 'Flux2 Klein 9B': 'klein9b', 'Qwen Image': 'qwen', 'Chroma': 'chroma',
   'Z-Image Turbo': 'zit', 'FLux 2': 'flux2', 'Wan Image': 'wan_img', 'MiniMax H3': 'm_h3',
-  'H3 Image': 'h3_img',
+  'H3 Image': 'h3_img', 'Flux 2 Klein': 'flux2klein', 'Flux 3': 'flux3', 'Flux 3 Klein': 'flux3klein',
+  'Moss Image': 'moss', 'Ideogram': 'ideogram',
 }
 
 // Same set as the Class filter, but "All" -> "<no class>" (stored as ''),
@@ -51,6 +52,11 @@ const CLASS_CREATE_OPTIONS = [
   { label: 'Wan Image',       value: 'wan_img' },
   { label: 'MiniMax H3',      value: 'm_h3' },
   { label: 'H3 Image',        value: 'h3_img' },
+  { label: 'Flux 2 Klein',    value: 'flux2klein' },
+  { label: 'Flux 3',          value: 'flux3' },
+  { label: 'Flux 3 Klein',    value: 'flux3klein' },
+  { label: 'Moss Image',      value: 'moss' },
+  { label: 'Ideogram',        value: 'ideogram' },
 ]
 
 function classValueToLabel(value) {
@@ -237,6 +243,20 @@ app.registerExtension({
       return node.graph.getNodeById(link.origin_id) || null
     }
 
+    // A wired fps/frame_count input: { wired, value }. The value is the source
+    // node's own field when it has one (a Primitive, Int or Float node), else
+    // null; a muted source counts as unwired, as it does for external_prompt.
+    function wiredInput(node, name) {
+      const inp  = node.inputs?.find(i => i.name === name)
+      const link = inp?.link != null ? node.graph?.links?.[inp.link] : null
+      const src  = link ? node.graph.getNodeById(link.origin_id) : null
+      if (!src || src.mode === LiteGraph.NEVER) return { wired: false, value: null }
+      const w = src.widgets?.find(w => w.name === 'value') ??
+        (src.type === 'PrimitiveNode' ? src.widgets?.[0] : null)
+      const v = Number(w?.value)
+      return { wired: true, value: w && Number.isFinite(v) ? v : null }
+    }
+
     function isExternalPromptWired(node) {
       const inp = node.inputs?.find(i => i.name === 'external_prompt')
       if (!inp || inp.link == null) return false
@@ -344,6 +364,7 @@ app.registerExtension({
         node._dazStackClass = ''
         node._dazSeqRaw     = '0'
         node._dazSeqName    = ''
+        node._dazSeqMedia   = null
         node._dazPrompts    = []
         reloadPromptWidget(node)
         renderPanel(node)
@@ -356,20 +377,16 @@ app.registerExtension({
         const r = await fetch(url)
         const data = await r.json()
         if (!r.ok || data.error) throw new Error(data.error || r.statusText)
-        // Only sync fps/frame_count from the stored stack when actually
-        // switching to a different stack — otherwise this would stomp a
-        // value the user just typed into the node before it's been saved.
-        const stackChanged  = node._dazStackName !== data.name
         node._dazStackName  = data.name
         node._dazStackId    = data.id || ''
         node._dazStackClass = data.class || ''
         node._dazSeqRaw     = data.sequence || '0'
         node._dazSeqName    = data.seq_name || ''
+        node._dazSeqMedia   = data.extended_media || null
         node._dazPrompts    = (data.prompts || []).slice(0, MAX_PROMPTS)
-        if (stackChanged) {
-          if (node._dazFpsWidget)        node._dazFpsWidget.value = data.fps ?? 0
-          if (node._dazFrameCountWidget) node._dazFrameCountWidget.value = data.frame_count ?? 0
-        }
+        // width/height show the sequence's own; 0 is unset
+        if (node._dazWidthWidget)  node._dazWidthWidget.value  = data.width  ?? 0
+        if (node._dazHeightWidget) node._dazHeightWidget.value = data.height ?? 0
         reloadPromptWidget(node)
         renderPanel(node)
         updateOutputLabels(node, node._dazPrompts)
@@ -385,10 +402,9 @@ app.registerExtension({
       await loadDetail(node, sw?.value, node._dazSeqWidget?.value)
     }
 
-    // Persists the node's live fps/frame_count widget values into the
-    // currently-loaded stack entry. Called whenever either widget changes,
-    // since those inputs aren't otherwise saved anywhere on their own.
-    async function saveFrameSettings(node) {
+    // Persists the node's width/height widget values into the active
+    // sequence. Called whenever either widget changes.
+    async function saveDimensions(node) {
       const sw = node.widgets?.find(w => w.name === 'stack')
       if (!sw || sw.value === '(no prompt stacks)' || !node._dazStackName) return
       try {
@@ -398,13 +414,13 @@ app.registerExtension({
             label: sw.value, sequence: node._dazSeqRaw,
             sequence_name: node._dazSeqName, prompts: node._dazPrompts,
             save_mode: 'current',
-            fps: node._dazFpsWidget?.value, frame_count: node._dazFrameCountWidget?.value,
+            width: node._dazWidthWidget?.value || null, height: node._dazHeightWidget?.value || null,
           }),
         })
         const result = await r.json()
         if (!r.ok || result.error) throw new Error(result.error || r.statusText)
       } catch (e) {
-        console.warn('[DAZ TOOLS] PromptStackManager: could not save fps/frame_count', e)
+        console.warn('[DAZ TOOLS] PromptStackManager: could not save width/height', e)
       }
     }
 
@@ -431,10 +447,7 @@ app.registerExtension({
         if (!name) throw new Error('Name is required.')
         const r = await fetch('/daz/prompt-stack-create', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name, class: values.class || '',
-            fps: node._dazFpsWidget?.value, frame_count: node._dazFrameCountWidget?.value,
-          }),
+          body: JSON.stringify({ name, class: values.class || '' }),
         })
         const result = await r.json()
         if (!r.ok || result.error) throw new Error(result.error || r.statusText)
@@ -454,12 +467,15 @@ app.registerExtension({
       // created sequence, so onSave/onDeleteSequence always target whatever
       // sequence is currently loaded in the editor, not the one it opened on.
       let seqRaw = String(seqDetail.sequence)
+      const isNodeSeq = seqRaw === String(node._dazSeqRaw)
 
-      // fps/frame_count are entry-level (stack-wide) node inputs, not stored
-      // sequence data — the live widget always wins over whatever's on file,
-      // so the editor is fed straight from the node, not from seqDetail.
-      const liveFps        = () => node._dazFpsWidget?.value        ?? seqDetail.fps ?? 0
-      const liveFrameCount = () => node._dazFrameCountWidget?.value ?? seqDetail.frame_count ?? 0
+      // fps/frame_count are stack-wide and only time the editor's segments.
+      // A wired input fills its box and locks it: with its source's field, or
+      // the value the last run saved to the stack.
+      const fpsIn    = wiredInput(node, 'fps')
+      const fcIn     = wiredInput(node, 'frame_count')
+      let fps        = fpsIn.value ?? seqDetail.fps ?? 0
+      let frameCount = fcIn.value ?? seqDetail.frame_count ?? 0
 
       window.DazPromptEditor.open({
         // A function: a new sequence created from the editor moves seqRaw
@@ -472,8 +488,11 @@ app.registerExtension({
           prompts:      seqDetail.prompts || [],
           // The sequence's general images, for its General Reference Images box.
           sequenceMedia: seqDetail.extended_media,
-          fps:          { value: liveFps() },
-          frameCount:   { value: liveFrameCount() },
+          // On the node's own sequence, its live width/height are what a run uses, so they win
+          sequenceWidth:  (isNodeSeq && node._dazWidthWidget?.value)  || seqDetail.width  || null,
+          sequenceHeight: (isNodeSeq && node._dazHeightWidget?.value) || seqDetail.height || null,
+          fps:          { value: fps, locked: fpsIn.wired },
+          frameCount:   { value: frameCount, locked: fcIn.wired },
           activeIndex:  Number.isInteger(hooks.activeIndex) ? hooks.activeIndex : null,
 
           onNewSequence: async () => {
@@ -499,7 +518,8 @@ app.registerExtension({
             return {
               sequenceName: d.seq_name || '', prompts: d.prompts || [],
               sequenceMedia: d.extended_media,
-              fps: { value: liveFps() }, frameCount: { value: liveFrameCount() },
+              sequenceWidth: d.width ?? null, sequenceHeight: d.height ?? null,
+              fps: { value: fps }, frameCount: { value: frameCount },
             }
           },
 
@@ -526,6 +546,8 @@ app.registerExtension({
         },
 
         onSave: async (updates) => {
+          fps        = updates.fps?.value ?? fps
+          frameCount = updates.frame_count?.value ?? frameCount
           try {
             const r = await fetch('/daz/prompt-stack-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -533,8 +555,9 @@ app.registerExtension({
                 label: sw.value, sequence: seqRaw,
                 sequence_name: updates.sequence_name, prompts: updates.prompts,
                 extended_media: updates.extended_media,
+                width: updates.width, height: updates.height,
                 save_mode: 'current',
-                fps: liveFps(), frame_count: liveFrameCount(),
+                fps, frame_count: frameCount,
               }),
             })
             const result = await r.json()
@@ -813,6 +836,7 @@ app.registerExtension({
               body: JSON.stringify({
                 label: sw.value, sequence_name: values.name.trim(),
                 prompts: detail.prompts || [], extended_media: detail.extended_media,
+                width: detail.width, height: detail.height,
                 save_mode: 'new_sequence',
               }),
             })
@@ -871,7 +895,6 @@ app.registerExtension({
               label: sw.value, sequence: node._dazSeqRaw, sequence_name: node._dazSeqName,
               prompts: node._dazPrompts, save_mode: 'current',
               new_name: newName, class: classVal,
-              fps: node._dazFpsWidget?.value, frame_count: node._dazFrameCountWidget?.value,
             }),
           })
           const result = await r.json()
@@ -894,8 +917,47 @@ app.registerExtension({
 
     // ── Panel render (read-only display) ────────────────────────────────────
 
+    // An extended_media block's image files, in slot order.
+    function mediaFiles(media) {
+      const rows = Array.isArray(media?.images) ? media.images : []
+      return rows.filter(r => r && r.image_path)
+        .sort((a, b) => Number(a.order) - Number(b.order))
+        .map(r => String(r.image_path))
+    }
+
+    // Up to `max` w x h preview boxes. Past `max`, the last box counts the
+    // images not previewed, itself included.
+    function thumbsHtml(files, max, w, h, moreText) {
+      const shown = files.length > max ? files.slice(0, max - 1) : files
+      const rest  = files.length - shown.length
+      const cell  = `flex:none;width:${w}px;height:${h}px;box-sizing:border-box;border:1px solid #444;` +
+        'border-radius:3px;background:#2a2a2a;overflow:hidden;display:flex;align-items:center;justify-content:center'
+      return shown.map(f =>
+        `<div style="${cell}"><img data-dz-thumb="${esc(f)}" title="${esc(f)}"
+          src="${esc(`/view?filename=${encodeURIComponent(f)}&type=input`)}"
+          style="max-width:100%;max-height:100%;object-fit:contain"></div>`
+      ).join('') + (rest > 0
+        ? `<div style="${cell};color:#aaa;font-size:10px;text-align:center">${esc(moreText(rest))}</div>` : '')
+    }
+
+    function generalMediaHtml(node) {
+      const files = mediaFiles(node._dazSeqMedia)
+      const inner = files.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${thumbsHtml(files, 5, 60, 80, n => `+ ${n} images`)}</div>`
+        : `<p style="margin:2px 0;text-align:center;color:#888;font-size:11px;font-family:monospace">No general reference images</p>`
+      return `<div style="padding:4px 8px">${box('General Reference Images', inner)}</div>`
+    }
+
     function promptPanelHtml(p, idx) {
       const posType = VALID_PROMPT_TYPES.includes(p.positive_prompt?.type) ? p.positive_prompt.type : DEFAULT_PROMPT_TYPE
+      const files   = mediaFiles(p.extended_media)
+      const media   = files.length ? `
+          <tr>
+            <td style="color:#999;padding:3px 10px;white-space:nowrap;vertical-align:top">Media</td>
+            <td colspan="3" style="padding:3px 10px">
+              <div style="display:flex;flex-wrap:wrap;gap:6px">${thumbsHtml(files, 4, 40, 50, n => `+ ${n}`)}</div>
+            </td>
+          </tr>` : ''
       return `
         <div style="padding:4px 10px 0;color:#54af7b;font-size:10px;font-weight:bold">Prompt ${idx + 1}${p.label ? ` — ${esc(p.label)}` : ''}</div>
         <table style="font-family:monospace;font-size:12px;border-collapse:collapse;width:100%">
@@ -904,6 +966,7 @@ app.registerExtension({
           ${row('Negative',    trunc(p.negative_prompt?.text || ''))}
           ${row('Qualifiers',  trunc(p.trail_prompt?.text || ''))}
           ${row('Prompt Type', PROMPT_TYPE_LABELS[posType])}
+          ${media}
         </table>`
     }
 
@@ -949,11 +1012,21 @@ app.registerExtension({
           ${row('ID',       node._dazStackId || '')}
           ${row('Sequence', node._dazSeqName || '')}
           ${row('Prompts',  String(prompts.length))}
-          ${rowPair('FPS', node._dazFpsWidget?.value, 'Frame Count', node._dazFrameCountWidget?.value)}
+          ${rowPair('Width', node._dazWidthWidget?.value, 'Height', node._dazHeightWidget?.value)}
         </table>
+        ${generalMediaHtml(node)}
         ${rowDivider()}
         ${promptsHtml}
       `
+
+      // A preview that can't load gets a warning sign in its place
+      wrap.querySelectorAll('img[data-dz-thumb]').forEach(img => img.addEventListener('error', () => {
+        const warn = document.createElement('span')
+        warn.textContent   = '⚠'
+        warn.title         = `Can't preview ${img.dataset.dzThumb}: the file is missing or its format can't be shown`
+        warn.style.cssText = 'color:#e0a030;font-size:16px'
+        img.replaceWith(warn)
+      }))
 
       wrap.querySelector('#ps-new-stack')?.addEventListener('click', () => doCreateStack(node))
       wrap.querySelector('#ps-edit-stack')?.addEventListener('click', () => openEditSequenceModal(node))
@@ -971,6 +1044,7 @@ app.registerExtension({
       this._dazStackClass = ''
       this._dazSeqRaw     = '0'
       this._dazSeqName    = ''
+      this._dazSeqMedia   = null
       this._dazPrompts    = []
       this._dazLastExtWired = false
       this._dazAllStacks  = []
@@ -980,8 +1054,8 @@ app.registerExtension({
       const promptWidget = this.widgets?.find(w => w.name === 'prompt')
       this._dazSeqWidget        = seqWidget
       this._dazPromptWidget     = promptWidget
-      this._dazFpsWidget        = this.widgets?.find(w => w.name === 'fps')
-      this._dazFrameCountWidget = this.widgets?.find(w => w.name === 'frame_count')
+      this._dazWidthWidget      = this.widgets?.find(w => w.name === 'width')
+      this._dazHeightWidget     = this.widgets?.find(w => w.name === 'height')
 
       if (stackWidget)  stackWidget.label  = 'Prompt Stack'
       if (seqWidget)    seqWidget.label    = 'Prompt Sequence'
@@ -1040,18 +1114,13 @@ app.registerExtension({
           renderPanel(this)
         }
       }
-      if (this._dazFpsWidget) {
-        const origCb = this._dazFpsWidget.callback
-        this._dazFpsWidget.callback = async (value) => {
+      for (const w of [this._dazWidthWidget, this._dazHeightWidget]) {
+        if (!w) continue
+        const origCb = w.callback
+        w.callback = async (value) => {
           origCb?.call(this, value)
-          await saveFrameSettings(this)
-        }
-      }
-      if (this._dazFrameCountWidget) {
-        const origCb = this._dazFrameCountWidget.callback
-        this._dazFrameCountWidget.callback = async (value) => {
-          origCb?.call(this, value)
-          await saveFrameSettings(this)
+          renderPanel(this)
+          await saveDimensions(this)
         }
       }
 
@@ -1122,6 +1191,18 @@ app.registerExtension({
     const onDrawForeground = nodeType.prototype.onDrawForeground
     nodeType.prototype.onDrawForeground = function (ctx, canvas) {
       onDrawForeground?.apply(this, arguments)
+      // The panel fills the node down to its bottom edge, never under PANEL_H,
+      // so resizing the node resizes it, as the node's width already does
+      // y is the panel's top in the current frontend, last_y in older ones
+      const pw  = this.widgets?.find(w => w.name === 'promptStackPanel')
+      const top = pw?.y || pw?.last_y
+      if (this._dazWrap && top > 0) {
+        const h = Math.max(PANEL_H, Math.floor(this.size[1] - top - 8))
+        if (h !== this._dazPanelH) {
+          this._dazPanelH = h
+          this._dazWrap.style.height = `${h}px`
+        }
+      }
       const nowWired = isExternalPromptWired(this)
       if (nowWired !== this._dazLastExtWired) {
         this._dazLastExtWired = nowWired

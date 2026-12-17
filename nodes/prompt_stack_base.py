@@ -28,9 +28,28 @@ def _coerce_prompt_media(val) -> dict:
     return {"images": [_coerce_media_item("images", it) for it in raw] if isinstance(raw, list) else []}
 
 
+def _coerce_dim(val):
+    """A width or height: a positive int, or None when it isn't set."""
+    try:
+        n = int(val)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def _resolve_dims(prompt: dict, seq_w, seq_h) -> tuple:
+    """The prompt's own width and height when both are set, else the
+    sequence's when both are set, else (None, None)."""
+    w, h = _coerce_dim(prompt.get("width")), _coerce_dim(prompt.get("height"))
+    if w and h:
+        return w, h
+    w, h = _coerce_dim(seq_w), _coerce_dim(seq_h)
+    return (w, h) if w and h else (None, None)
+
+
 def _normalize_prompt(p) -> dict:
     """Ensure a prompt dict has label/master_prompt/positive_prompt/negative_prompt/
-    trail_prompt/extended_media in typed-object form."""
+    trail_prompt/extended_media in typed-object form, plus width/height."""
     result = dict(p) if isinstance(p, dict) else {}
     result["label"] = str(result.get("label") or "")
 
@@ -56,6 +75,8 @@ def _normalize_prompt(p) -> dict:
     result["trail_prompt"] = {"text": str(tp.get("text") or "")}
 
     result["extended_media"] = _coerce_prompt_media(result.get("extended_media"))
+    result["width"]  = _coerce_dim(result.get("width"))
+    result["height"] = _coerce_dim(result.get("height"))
 
     # Numeric, per-sequence identity for a prompt slot — assigned by
     # _assign_prompt_indices, never picked here. Strip anything invalid so
@@ -137,6 +158,27 @@ def _backfill_extended_media(stacks: dict) -> bool:
     return changed
 
 
+def _backfill_dimensions(stacks: dict) -> bool:
+    """Ensure every stored sequence, and every prompt in it, has "width" and
+    "height" keys, None when unset. Additive and idempotent, like
+    _backfill_extended_media."""
+    def fill(obj) -> bool:
+        if not isinstance(obj, dict):
+            return False
+        missing = [k for k in ("width", "height") if k not in obj]
+        for k in missing:
+            obj[k] = None
+        return bool(missing)
+
+    changed = False
+    for entry in stacks.values():
+        for s in entry.get("stack", []):
+            changed |= fill(s)
+            for p in s.get("prompts", []):
+                changed |= fill(p)
+    return changed
+
+
 def _get_int(val, default: int = 0) -> int:
     try:
         return int(val)
@@ -190,6 +232,7 @@ def _load_file(path: str = STACKS_FILE) -> tuple[dict, dict, int]:
 
     backfilled = _backfill_ids_and_indices(stacks)
     backfilled |= _backfill_extended_media(stacks)
+    backfilled |= _backfill_dimensions(stacks)
 
     if migrated or backfilled:
         try:
@@ -220,13 +263,43 @@ def _migrate(stacks: dict, from_version: int) -> dict:
     """Additive-only, version-gated schema migration. v1 → v2 (stack 'id' and
     per-prompt 'index') is handled by the always-on _backfill_ids_and_indices,
     v2 → v3 (per-prompt 'trail_prompt') by the always-on _normalize_prompt,
-    and v3 → v4 (per-prompt and per-sequence 'extended_media') by the always-on
-    _backfill_extended_media, instead of here, since those also cover files that
+    and v3 → v4 (per-prompt and per-sequence 'extended_media', 'width' and
+    'height') by the always-on _backfill_extended_media and _backfill_dimensions,
+    instead of here, since those also cover files that
     already claim the target version but are missing the fields (hand-edited,
     or created between schema bumps). Kept in the same shape as
     workflow_config_base._migrate so future version-specific migrations have
     a place to land."""
     return stacks
+
+
+def store_run_settings(name: str, sequence, width, height, fps=None, frame_count=None) -> None:
+    """Save what a run got on the node: its width/height into the active
+    sequence, and fps/frame_count into the stack when given (wired). Writes
+    only when something differs from the stored values."""
+    stacks, meta_extra, effective = _load_file()
+    entry = stacks.get(name)
+    if not isinstance(entry, dict):
+        return
+    changed = False
+    active = _get_active_sequence(entry, sequence)
+    if active:  # {} when the stack has no sequence
+        for k, v in (("width", _coerce_dim(width)), ("height", _coerce_dim(height))):
+            if k not in active or _coerce_dim(active[k]) != v:
+                active[k] = v
+                changed = True
+    if fps is not None and _get_float(entry.get("fps")) != _get_float(fps):
+        entry["fps"] = _get_float(fps)
+        changed = True
+    if frame_count is not None and _get_int(entry.get("frame_count")) != _get_int(frame_count):
+        entry["frame_count"] = _get_int(frame_count)
+        changed = True
+    if not changed:
+        return
+    try:
+        _write_file(STACKS_FILE, stacks, meta_extra, effective)
+    except Exception as e:
+        print(f"[DAZ TOOLS] PromptStack: could not save the run's settings — {e}")
 
 
 # ── Sequence helpers ─────────────────────────────────────────────────────────
@@ -408,6 +481,8 @@ try:
             "seq_name":     str(active.get("name", "")),
             "prompts":      prompts,
             "extended_media": _coerce_prompt_media(active.get("extended_media")),
+            "width":        _coerce_dim(active.get("width")),
+            "height":       _coerce_dim(active.get("height")),
         })
 
     @PromptServer.instance.routes.post("/daz/prompt-stack-create")
@@ -448,6 +523,8 @@ try:
                 "updated_at": now,
                 "prompts":    initial_prompts,
                 "extended_media": {"images": []},
+                "width":      None,
+                "height":     None,
             }],
         }
         stacks[name] = entry
@@ -484,6 +561,8 @@ try:
         # them: the node's own saves (fps, rename) leave them as they are.
         seq_media = (_coerce_prompt_media(data.get("extended_media"))
                      if "extended_media" in data else None)
+        # Same for the sequence's width and height
+        seq_dims = {k: _coerce_dim(data.get(k)) for k in ("width", "height") if k in data}
 
         stacks, meta_extra, effective = _load_file()
         name = next(
@@ -505,6 +584,8 @@ try:
                 "updated_at": now,
                 "prompts":    prompts,
                 "extended_media": seq_media or {"images": []},
+                "width":      seq_dims.get("width"),
+                "height":     seq_dims.get("height"),
             }
             if not isinstance(entry.get("stack"), list):
                 entry["stack"] = []
@@ -513,7 +594,8 @@ try:
         else:
             if not isinstance(entry.get("stack"), list) or not entry["stack"]:
                 entry["stack"] = [{"sequence": 0, "name": "Default Prompt Stack", "created_at": now, "updated_at": now,
-                                   "prompts": [], "extended_media": {"images": []}}]
+                                   "prompts": [], "extended_media": {"images": []},
+                                   "width": None, "height": None}]
             target = None
             if sequence:
                 for s in entry["stack"]:
@@ -525,6 +607,7 @@ try:
             target["prompts"]    = prompts
             if seq_media is not None:
                 target["extended_media"] = seq_media
+            target.update(seq_dims)
             if seq_name is not None:
                 target["name"] = str(seq_name)
             target["updated_at"] = now

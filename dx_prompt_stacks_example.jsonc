@@ -11,14 +11,16 @@
     "class": "Wan2.2", // node class these prompts do target, e.g. "Wan2.2", "ltx2.3", "ltx2.5", "ImageInference", "m_h3", "h3_img"; "" for none
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
-    "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
-    "frame_count": 0, // stack-wide; synced from the Prompt Stack Manager node's frame_count input
+    "fps": 0, // stack-wide; the stack editor's FPS, which only times its segments; a run with the node's fps input wired saves its value here
+    "frame_count": 0, // stack-wide; the stack editor's Frames, which only time its segments; a run with the node's frame_count input wired saves its value here
     "stack": [ // array of sequences (at most 10, enforced by the UI)
       {
         "sequence": 0, // the sequence number (effectively an identity number)
         "name": "Default Prompt Stack", // name of this sequence
         "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
         "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
+        "width": null, // the sequence's width; null when unset. The node's width widget and the editor's W
+        "height": null, // the sequence's height; null when unset. The node's height widget and the editor's H
         "prompts": [ // at most 12 prompts; extra ones are dropped on save
           {
             "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
@@ -37,6 +39,9 @@
             "trail_prompt": {
               "text": ""
             }, // qualifiers; appended after the positive prompt
+            "width": null, // the prompt's own width; null when unset. With both width and height set they go to the
+                           // Prompt Stack Splitter's width/height outputs, else the sequence's pair, else none
+            "height": null, // the prompt's own height; null when unset
             "extended_media": { // images this prompt carries; holds only an "images" list
               // Each row is the same images object a WorkflowConfig take's extended_media holds - see
               // dx_workflow_configs.example.jsonc - one per filled slot of the editor's Reference Images box:
@@ -59,14 +64,16 @@
     "class": "ltx2.3", // node class these prompts do target
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
-    "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
-    "frame_count": 0, // stack-wide; synced from the Prompt Stack Manager node's frame_count input
+    "fps": 0, // stack-wide; the stack editor's FPS, which only times its segments; a run with the node's fps input wired saves its value here
+    "frame_count": 0, // stack-wide; the stack editor's Frames, which only time its segments; a run with the node's frame_count input wired saves its value here
     "stack": [ // array of sequences (at most 10, enforced by the UI)
       {
         "sequence": 0, // the sequence number (effectively an identity number)
         "name": "Default Prompt Stack", // name of this sequence
         "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
         "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
+        "width": null, // the sequence's width; null when unset. The node's width widget and the editor's W
+        "height": null, // the sequence's height; null when unset. The node's height widget and the editor's H
         "prompts": [ // at most 12 prompts; extra ones are dropped on save
           {
             "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
@@ -85,6 +92,9 @@
             "trail_prompt": {
               "text": ""
             }, // qualifiers; appended after the positive prompt
+            "width": null, // the prompt's own width; null when unset. With both width and height set they go to the
+                           // Prompt Stack Splitter's width/height outputs, else the sequence's pair, else none
+            "height": null, // the prompt's own height; null when unset
             "extended_media": { // images this prompt carries; holds only an "images" list
               // Each row is the same images object a WorkflowConfig take's extended_media holds - see
               // dx_workflow_configs.example.jsonc - one per filled slot of the editor's Reference Images box:
@@ -105,14 +115,16 @@
     "class": "ImageInference", // node class these prompts do target
     "created_at": "2026-06-02T00:00:00", // entry creation timestamp
     "updated_at": "2026-06-02T00:00:00", // entry last-modified timestamp
-    "fps": 0, // stack-wide; synced from the Prompt Stack Manager node's fps input
-    "frame_count": 0, // stack-wide; synced from the Prompt Stack Manager node's frame_count input
+    "fps": 0, // stack-wide; the stack editor's FPS, which only times its segments; a run with the node's fps input wired saves its value here
+    "frame_count": 0, // stack-wide; the stack editor's Frames, which only time its segments; a run with the node's frame_count input wired saves its value here
     "stack": [ // array of sequences (at most 10, enforced by the UI)
       {
         "sequence": 0, // the sequence number (effectively an identity number)
         "name": "Default Prompt Stack", // name of this sequence
         "created_at": "2026-06-02T00:00:00", // sequence creation timestamp
         "updated_at": "2026-06-02T00:00:00", // sequence last-modified timestamp
+        "width": null, // the sequence's width; null when unset. The node's width widget and the editor's W
+        "height": null, // the sequence's height; null when unset. The node's height widget and the editor's H
         "prompts": [ // at most 12 prompts; extra ones are dropped on save
           {
             "label": "", // prompt label; names the node's output and its entry in the "prompt" dropdown (empty = slot number)
@@ -131,6 +143,9 @@
             "trail_prompt": {
               "text": ""
             }, // qualifiers; appended after the positive prompt
+            "width": null, // the prompt's own width; null when unset. With both width and height set they go to the
+                           // Prompt Stack Splitter's width/height outputs, else the sequence's pair, else none
+            "height": null, // the prompt's own height; null when unset
             "extended_media": { // images this prompt carries; holds only an "images" list
               // Each row is the same images object a WorkflowConfig take's extended_media holds - see
               // dx_workflow_configs.example.jsonc - one per filled slot of the editor's Reference Images box:
