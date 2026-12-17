@@ -93,6 +93,7 @@ class PromptStackManager:
             })
             selected["fps"]         = fps
             selected["frame_count"] = frame_count
+            selected["sequence_media"] = seq_media
         else:
             selected_idx = None
             if raw != "All" and raw.isdigit():

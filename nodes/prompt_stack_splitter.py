@@ -35,8 +35,9 @@ def _prompt_media(prompt_set) -> dict:
 
     A prompt with at least one image of its own hands on only its own. One with
     none hands on its sequence's General Reference Images, which the Prompt
-    Stack Manager carries on each prompt as "sequence_media". With neither, and
-    for the external prompt, the bundle is empty.
+    Stack Manager carries on each prompt as "sequence_media". The external
+    prompt has no images of its own, so it hands on the general ones. With
+    neither, the bundle is empty.
     """
     ps     = prompt_set if isinstance(prompt_set, dict) else {}
     rows   = _image_rows(ps.get("extended_media"))
