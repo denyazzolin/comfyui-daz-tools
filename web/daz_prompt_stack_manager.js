@@ -25,13 +25,14 @@ const PROMPT_TYPE_LABELS = { smart: 'Smart', beats: 'Beats', simple: 'Simple', t
 const CLASS_FILTER_VALUES = [
   'All', 'Wan 2.2', 'LTX 2.3', 'LTX 2.5', 'Images',
   'Krea2', 'Flux2 Klein 9B', 'Qwen Image', 'Chroma', 'Z-Image Turbo', 'FLux 2', 'Wan Image', 'MiniMax H3',
-  'H3 Image',
+  'H3 Image', 'Flux 2 Klein', 'Flux 3', 'Flux 3 Klein', 'Moss Image', 'Ideogram',
 ]
 const CLASS_FILTER_TO_VALUE = {
   'All': '', 'Wan 2.2': 'Wan2.2', 'LTX 2.3': 'ltx2.3', 'LTX 2.5': 'ltx2.5', 'Images': 'ImageInference',
   'Krea2': 'krea2', 'Flux2 Klein 9B': 'klein9b', 'Qwen Image': 'qwen', 'Chroma': 'chroma',
   'Z-Image Turbo': 'zit', 'FLux 2': 'flux2', 'Wan Image': 'wan_img', 'MiniMax H3': 'm_h3',
-  'H3 Image': 'h3_img',
+  'H3 Image': 'h3_img', 'Flux 2 Klein': 'flux2klein', 'Flux 3': 'flux3', 'Flux 3 Klein': 'flux3klein',
+  'Moss Image': 'moss', 'Ideogram': 'ideogram',
 }
 
 // Same set as the Class filter, but "All" -> "<no class>" (stored as ''),
@@ -51,6 +52,11 @@ const CLASS_CREATE_OPTIONS = [
   { label: 'Wan Image',       value: 'wan_img' },
   { label: 'MiniMax H3',      value: 'm_h3' },
   { label: 'H3 Image',        value: 'h3_img' },
+  { label: 'Flux 2 Klein',    value: 'flux2klein' },
+  { label: 'Flux 3',          value: 'flux3' },
+  { label: 'Flux 3 Klein',    value: 'flux3klein' },
+  { label: 'Moss Image',      value: 'moss' },
+  { label: 'Ideogram',        value: 'ideogram' },
 ]
 
 function classValueToLabel(value) {
