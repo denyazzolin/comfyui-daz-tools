@@ -3,8 +3,8 @@ import json
 
 from .prompt_stack_base import (
     load_stacks, stack_labels, all_sequences, all_prompt_labels, make_label,
-    _get_active_sequence, _normalize_prompt, _coerce_prompt_media, MAX_PROMPTS,
-    EXTERNAL_PROMPT_LABEL,
+    _get_active_sequence, _normalize_prompt, _coerce_prompt_media, _resolve_dims,
+    _get_float, _get_int, store_frame_settings, MAX_PROMPTS, EXTERNAL_PROMPT_LABEL,
 )
 
 _NO_STACKS = "(no prompt stacks)"
@@ -18,8 +18,9 @@ class PromptStackManager:
         prompts   = all_prompt_labels()
         return {
             "required": {
-                "fps":         ("FLOAT", {"default": 0.0, "min": 0.0, "max": 240.0, "step": 0.1}),
-                "frame_count": ("INT", {"default": 0, "min": 0, "max": 100000}),
+                # The sequence's width and height; 0 is unset
+                "width":       ("INT", {"default": 0, "min": 0, "max": 9999}),
+                "height":      ("INT", {"default": 0, "min": 0, "max": 9999}),
                 "stack":       (labels if labels else [_NO_STACKS],),
                 "sequence":    (sequences,),
                 "prompt":      (prompts,),
@@ -27,6 +28,9 @@ class PromptStackManager:
             "optional": {
                 "external_prompt":          ("STRING", {"forceInput": True}),
                 "external_negative_prompt": ("STRING", {"forceInput": True}),
+                # Wired, these replace the stack's stored fps/frame_count
+                "fps":                      ("FLOAT", {"forceInput": True}),
+                "frame_count":              ("INT", {"forceInput": True}),
             },
         }
 
@@ -43,7 +47,7 @@ class PromptStackManager:
         return True
 
     @classmethod
-    def IS_CHANGED(cls, stack: str, sequence: str, fps: float, frame_count: int):
+    def IS_CHANGED(cls, stack: str, sequence: str, width: int, height: int):
         stacks = load_stacks()
         name = next(
             (n for n, e in stacks.items() if make_label(n, e.get("created_at", "")) == stack),
@@ -51,13 +55,17 @@ class PromptStackManager:
         )
         if name is None:
             return stack
-        active = _get_active_sequence(stacks[name], sequence)
-        fingerprint = json.dumps([active.get("prompts", []), active.get("extended_media")],
+        entry  = stacks[name]
+        active = _get_active_sequence(entry, sequence)
+        # Unwired, fps/frame_count come from the stack, so a change there must re-run
+        fingerprint = json.dumps([active.get("prompts", []), active.get("extended_media"),
+                                  entry.get("fps"), entry.get("frame_count")],
                                  sort_keys=True)
         return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
-    def load_stack(self, stack: str, sequence: str, prompt: str, fps: float, frame_count: int,
-                    external_prompt: str = None, external_negative_prompt: str = None):
+    def load_stack(self, stack: str, sequence: str, prompt: str, width: int, height: int,
+                    external_prompt: str = None, external_negative_prompt: str = None,
+                    fps: float = None, frame_count: int = None):
         stacks = load_stacks()
         name = next(
             (n for n, e in stacks.items() if make_label(n, e.get("created_at", "")) == stack),
@@ -68,6 +76,12 @@ class PromptStackManager:
 
         entry   = stacks[name]
         active  = _get_active_sequence(entry, sequence)
+        # Wired inputs win, and are saved to the stack for its editor to show
+        wired       = fps is not None or frame_count is not None
+        fps         = _get_float(entry.get("fps") if fps is None else fps)
+        frame_count = _get_int(entry.get("frame_count") if frame_count is None else frame_count)
+        if wired:
+            store_frame_settings(name, fps, frame_count)
         prompts = [_normalize_prompt(p) for p in active.get("prompts", [])][:MAX_PROMPTS]
         # The sequence's general images ride along on each of its prompts, for
         # the Prompt Stack Splitter to fall back on when a prompt has none.
@@ -76,6 +90,7 @@ class PromptStackManager:
             p["fps"]         = fps
             p["frame_count"] = frame_count
             p["sequence_media"] = seq_media
+            p["width"], p["height"] = _resolve_dims(p, width, height)
 
         raw = str(prompt or "").split(" - ")[0].strip()
         if raw == EXTERNAL_PROMPT_LABEL:
@@ -94,6 +109,7 @@ class PromptStackManager:
             selected["fps"]         = fps
             selected["frame_count"] = frame_count
             selected["sequence_media"] = seq_media
+            selected["width"], selected["height"] = _resolve_dims(selected, width, height)
         else:
             selected_idx = None
             if raw != "All" and raw.isdigit():

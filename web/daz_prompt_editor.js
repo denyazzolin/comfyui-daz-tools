@@ -18,6 +18,10 @@
 // stackMode.sequenceMedia is the sequence's own extended_media: with
 //   referenceImages it gets a General Reference Images box below that one, and
 //   onSave hands it back as extended_media.
+// stackMode.sequenceWidth/sequenceHeight are the sequence's width and height
+//   (null when unset), edited on the top row; onSave hands them back as
+//   width/height. Each prompt's own width/height are edited below the master line.
+// stackMode.fps/frameCount = { value, locked }: locked shows the value read-only.
 
 ;(function () {
   'use strict'
@@ -113,8 +117,8 @@
     </label>`
   }
 
-  function mkRadio(id, name, value, label, checked) {
-    return `<label style="display:flex;align-items:center;gap:3px;cursor:pointer;color:#ccc;font-size:11px">
+  function mkRadio(id, name, value, label, checked, muted = false) {
+    return `<label style="display:flex;align-items:center;gap:3px;cursor:pointer;color:${muted ? '#666' : '#ccc'};font-size:11px">
       <input type="radio" id="${id}" name="${name}" value="${value}"${checked ? ' checked' : ''}
         style="cursor:pointer;accent-color:#54af7b;margin:0">
       ${label}
@@ -577,14 +581,23 @@
         negative_prompt: { ...(p?.negative_prompt || {}) },
         trail_prompt:    { ...(p?.trail_prompt    || {}) },
         extended_media:  { images: Array.isArray(images) ? images.map(i => ({ ...i })) : [] },
+        width:           dimOf(p?.width),
+        height:          dimOf(p?.height),
         ...(Number.isInteger(p?.index) ? { index: p.index } : {}),
       }
     }
     const emptyStackPrompt = () => normalizeStackPrompt(null)
+    // A width or height: a positive integer, or null when unset
+    function dimOf(v) {
+      const n = parseInt(v)
+      return n > 0 ? n : null
+    }
 
     let prompts      = null
     let activeIdx    = 0
     let sequenceName = ''
+    let seqWidth     = null
+    let seqHeight    = null
     let totalFrames, fps
 
     if (stackMode) {
@@ -593,6 +606,8 @@
       prompts      = (stackMode.prompts || []).map(normalizeStackPrompt)
       if (!prompts.length) prompts.push(emptyStackPrompt())
       sequenceName = stackMode.sequenceName || ''
+      seqWidth     = dimOf(stackMode.sequenceWidth)
+      seqHeight    = dimOf(stackMode.sequenceHeight)
       if (Number.isInteger(stackMode.activeIndex) && stackMode.activeIndex >= 0 && stackMode.activeIndex < prompts.length) {
         activeIdx = stackMode.activeIndex
       }
@@ -623,7 +638,7 @@
 
     // ── Undo history ──────────────────────────────────────────────────────
     // A snapshot is the prompt as it is saved. Frames and FPS are left out:
-    // they are not the prompt's to undo, and in stack mode they are locked.
+    // they are not the prompt's to undo.
 
     const snapOf = src => ({
       master_prompt:   { text: fText(src.master_prompt), position: fPosition(src.master_prompt) },
@@ -1278,6 +1293,8 @@
         negative_prompt: { text: negText },
         trail_prompt:    { text: trailText },
         extended_media:  prev.extended_media,
+        width:           prev.width,
+        height:          prev.height,
         ...(Number.isInteger(prev.index) ? { index: prev.index } : {}),
       }
     }
@@ -1360,6 +1377,8 @@
         sequenceName = result.sequenceName || ''
         prompts      = (result.prompts && result.prompts.length ? result.prompts : [emptyStackPrompt()]).map(normalizeStackPrompt)
         if (seqMedia) seqMedia = copyMedia(result.sequenceMedia)
+        seqWidth     = dimOf(result.sequenceWidth)
+        seqHeight    = dimOf(result.sequenceHeight)
         activeIdx    = 0
         if (result.fps)        fps         = fValue(result.fps)
         if (result.frameCount) totalFrames = Math.max(1, fValue(result.frameCount))
@@ -1399,11 +1418,32 @@
       // label for the sequence name + New/Delete Sequence controls) ────────
       const topRow = el('div',
         'display:flex;align-items:center;gap:8px;padding:8px 10px 4px;border-bottom:1px solid #2a2a2a')
+      // Stack mode: narrower Frames/FPS with a note that they only time the
+      // segments, and the sequence's W/H after them.
+      const timingTip = stackMode
+        ? ' title="FPS and Frames only time the segments in this editor. They are not output by the Prompt Stack nodes."'
+        : ''
+      const numCss = digits => `${NUM_STYLE};width:${digits * 8 + 22}px`
+      // A box fed by the node's wired input is read-only
+      const lockAttr = what =>
+        ` readonly title="Set by the Prompt Stack Manager's wired ${what} input. Change it at the source."`
+      const tfLock  = stackMode?.frameCount?.locked ? lockAttr('frame_count') : timingTip
+      const fpsLock = stackMode?.fps?.locked ? lockAttr('fps') : timingTip
+      const lockCss = locked => locked ? ';color:#777;cursor:not-allowed' : ''
       topRow.innerHTML = `
-        <label style="color:#999;font-size:11px">Frames:</label>
-        <input id="pe-tf"  type="number" min="1"        value="${esc(totalFrames)}" style="${NUM_STYLE}">
-        <label style="color:#999;font-size:11px">FPS:</label>
-        <input id="pe-fps" type="number" step="0.01" min="0" value="${esc(fps)}" style="${NUM_STYLE}">
+        <label style="color:#999;font-size:11px"${timingTip}>Frames:</label>
+        <input id="pe-tf"  type="number" min="1"        value="${esc(totalFrames)}"${tfLock}
+          style="${stackMode ? numCss(3) + lockCss(stackMode.frameCount?.locked) : NUM_STYLE}">
+        <label style="color:#999;font-size:11px"${timingTip}>FPS:</label>
+        <input id="pe-fps" type="number" step="0.01" min="0" value="${esc(fps)}"${fpsLock}
+          style="${stackMode ? numCss(3) + lockCss(stackMode.fps?.locked) : NUM_STYLE}">
+        ${stackMode ? `
+          <span${timingTip} style="color:#e0c030;font-size:14px;cursor:help">\u26a0</span>
+          <label style="color:#999;font-size:11px">W:</label>
+          <input id="pe-seq-w" type="number" min="0" max="9999" value="${esc(seqWidth ?? '')}" style="${numCss(4)}">
+          <label style="color:#999;font-size:11px">H:</label>
+          <input id="pe-seq-h" type="number" min="0" max="9999" value="${esc(seqHeight ?? '')}" style="${numCss(4)}">
+        ` : ''}
         <span style="flex:1"></span>
         ${stackMode ? `
           <label style="color:#999;font-size:11px">Editing:</label>
@@ -1416,26 +1456,12 @@
       `
       panel.appendChild(topRow)
 
-      const STACK_FRAMES_LOCKED_MSG =
-        'FPS and Frame Count are inputs to the Prompt Stack node and cannot be changed here — ' +
-        'update them at the source.'
-
       topRow.querySelector('#pe-tf').addEventListener('change', e => {
-        if (stackMode) {
-          e.target.value = totalFrames
-          infoPopup(STACK_FRAMES_LOCKED_MSG)
-          return
-        }
         const nv = Math.max(1, parseInt(e.target.value) || 1)
         e.target.value = nv
         changeTotalFrames(nv)
       })
       topRow.querySelector('#pe-fps').addEventListener('change', e => {
-        if (stackMode) {
-          e.target.value = fps
-          infoPopup(STACK_FRAMES_LOCKED_MSG)
-          return
-        }
         fps = parseFloat(e.target.value) || 0
         render()
       })
@@ -1444,11 +1470,36 @@
         topRow.querySelector('#pe-seq-name').addEventListener('input', e => { sequenceName = e.target.value })
         topRow.querySelector('#pe-seq-delete').addEventListener('click', doSeqDelete)
         topRow.querySelector('#pe-seq-new').addEventListener('click', doSeqNew)
+        topRow.querySelector('#pe-seq-w').addEventListener('change', e => {
+          seqWidth = dimOf(e.target.value)
+          e.target.value = seqWidth ?? ''
+        })
+        topRow.querySelector('#pe-seq-h').addEventListener('change', e => {
+          seqHeight = dimOf(e.target.value)
+          e.target.value = seqHeight ?? ''
+        })
 
         panel.appendChild(makeStackSelectorRow())
         const masterDivRow = el('div', 'display:flex;align-items:center;gap:8px;padding:4px 10px 0')
         masterDivRow.innerHTML = `<div style="flex:1;border-top:1px solid #54af7b"></div>${sectionLabel('MASTER')}`
         panel.appendChild(masterDivRow)
+
+        // The active prompt's own width and height
+        const ap = prompts[activeIdx]
+        const dimRow = el('div', 'display:flex;align-items:center;gap:8px;padding:6px 10px 0')
+        dimRow.innerHTML = `
+          <label style="color:#999;font-size:11px">Width:</label>
+          <input id="pe-prompt-w" type="number" min="0" max="9999" value="${esc(ap.width ?? '')}" style="${numCss(4)}">
+          <label style="color:#999;font-size:11px">Height:</label>
+          <input id="pe-prompt-h" type="number" min="0" max="9999" value="${esc(ap.height ?? '')}" style="${numCss(4)}">
+        `
+        panel.appendChild(dimRow)
+        for (const [id, key] of [['#pe-prompt-w', 'width'], ['#pe-prompt-h', 'height']]) {
+          dimRow.querySelector(id).addEventListener('change', e => {
+            prompts[activeIdx][key] = dimOf(e.target.value)
+            e.target.value = prompts[activeIdx][key] ?? ''
+          })
+        }
       }
 
       // ── Master ──────────────────────────────────────────────────────────
@@ -1491,14 +1542,19 @@
         timecode: 'Timecode marks each segment\'s start time as [MM:SS]',
         h3:       'H3 opens with [Shot 1], marks later segments "At MM:SS.mmm," and merges the master prompt in',
       }
+      // In stack mode the video-only types are greyed out, still selectable
+      const VIDEO_TYPES = new Set(['smart', 'beats', 'timecode'])
+      const muted = t => !!stackMode && VIDEO_TYPES.has(t)
+      const hint  = TYPE_HINTS[promptType] == null ? ''
+        : TYPE_HINTS[promptType] + (muted(promptType) ? '. Useful for video prompts' : '')
       const promptHdr = el('div', 'display:flex;align-items:center;gap:10px;padding:6px 10px 4px')
       promptHdr.innerHTML = `
-        ${mkRadio('pe-smart',    'pe-type', 'smart',    'Smart',    promptType === 'smart')}
-        ${mkRadio('pe-beats',    'pe-type', 'beats',    'Beats',    promptType === 'beats')}
+        ${mkRadio('pe-smart',    'pe-type', 'smart',    'Smart',    promptType === 'smart',    muted('smart'))}
+        ${mkRadio('pe-beats',    'pe-type', 'beats',    'Beats',    promptType === 'beats',    muted('beats'))}
         ${mkRadio('pe-simple',   'pe-type', 'simple',   'Simple',   promptType === 'simple')}
-        ${mkRadio('pe-timecode', 'pe-type', 'timecode', 'Timecode', promptType === 'timecode')}
+        ${mkRadio('pe-timecode', 'pe-type', 'timecode', 'Timecode', promptType === 'timecode', muted('timecode'))}
         ${mkRadio('pe-h3',       'pe-type', 'h3',       'H3',       promptType === 'h3')}
-        <span id="pe-type-hint" style="flex:1;text-align:center;font-size:10px;font-family:monospace;color:#c8922a">${esc(TYPE_HINTS[promptType] ?? '')}</span>
+        <span id="pe-type-hint" style="flex:1;text-align:center;font-size:10px;font-family:monospace;color:#c8922a">${esc(hint)}</span>
         ${promptType !== 'simple' ? mkBtn('pe-special-paste', 'paste special', '#2a5878', '#1a3c52', '#cde') : ''}
         ${sectionLabel('PROMPT')}
       `
@@ -1877,6 +1933,8 @@
           sequence_name: sequenceName,
           prompts:       prompts,
           ...(seqMedia ? { extended_media: seqMedia } : {}),
+          width:         seqWidth,
+          height:        seqHeight,
           fps:           { value: fps },
           frame_count:   { value: totalFrames },
         })

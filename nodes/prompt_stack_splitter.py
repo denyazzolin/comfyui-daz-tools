@@ -63,15 +63,19 @@ class PromptStackSplitter:
             }
         }
 
-    # extended_media goes last, so links saved before it keep their indices.
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "BOOLEAN", "STRING", "DX_EXTENDED_MEDIA")
+    # New outputs go last, so links saved before them keep their indices.
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "BOOLEAN", "STRING", "DX_EXTENDED_MEDIA",
+                    "INT", "INT")
     RETURN_NAMES = ("master_prmt", "pos_prompt", "neg_prompt", "is_relay_prompt", "trail_prmt",
-                    "extended_media")
+                    "extended_media", "width", "height")
     FUNCTION     = "split"
     CATEGORY     = "utils"
     OUTPUT_NODE  = False
 
     def split(self, prompt_set):
         if not prompt_set:
-            return ("", "", "", False, "", _prompt_media(None))
-        return tuple(resolve_prompt_output(prompt_set)) + (_prompt_media(prompt_set),)
+            return ("", "", "", False, "", _prompt_media(None), None, None)
+        # The Prompt Stack Manager already picked the prompt's or the sequence's
+        # width and height; None when neither is set.
+        return tuple(resolve_prompt_output(prompt_set)) + (
+            _prompt_media(prompt_set), prompt_set.get("width"), prompt_set.get("height"))

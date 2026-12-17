@@ -237,6 +237,20 @@ app.registerExtension({
       return node.graph.getNodeById(link.origin_id) || null
     }
 
+    // A wired fps/frame_count input: { wired, value }. The value is the source
+    // node's own field when it has one (a Primitive, Int or Float node), else
+    // null; a muted source counts as unwired, as it does for external_prompt.
+    function wiredInput(node, name) {
+      const inp  = node.inputs?.find(i => i.name === name)
+      const link = inp?.link != null ? node.graph?.links?.[inp.link] : null
+      const src  = link ? node.graph.getNodeById(link.origin_id) : null
+      if (!src || src.mode === LiteGraph.NEVER) return { wired: false, value: null }
+      const w = src.widgets?.find(w => w.name === 'value') ??
+        (src.type === 'PrimitiveNode' ? src.widgets?.[0] : null)
+      const v = Number(w?.value)
+      return { wired: true, value: w && Number.isFinite(v) ? v : null }
+    }
+
     function isExternalPromptWired(node) {
       const inp = node.inputs?.find(i => i.name === 'external_prompt')
       if (!inp || inp.link == null) return false
@@ -357,10 +371,6 @@ app.registerExtension({
         const r = await fetch(url)
         const data = await r.json()
         if (!r.ok || data.error) throw new Error(data.error || r.statusText)
-        // Only sync fps/frame_count from the stored stack when actually
-        // switching to a different stack — otherwise this would stomp a
-        // value the user just typed into the node before it's been saved.
-        const stackChanged  = node._dazStackName !== data.name
         node._dazStackName  = data.name
         node._dazStackId    = data.id || ''
         node._dazStackClass = data.class || ''
@@ -368,10 +378,9 @@ app.registerExtension({
         node._dazSeqName    = data.seq_name || ''
         node._dazSeqMedia   = data.extended_media || null
         node._dazPrompts    = (data.prompts || []).slice(0, MAX_PROMPTS)
-        if (stackChanged) {
-          if (node._dazFpsWidget)        node._dazFpsWidget.value = data.fps ?? 0
-          if (node._dazFrameCountWidget) node._dazFrameCountWidget.value = data.frame_count ?? 0
-        }
+        // width/height show the sequence's own; 0 is unset
+        if (node._dazWidthWidget)  node._dazWidthWidget.value  = data.width  ?? 0
+        if (node._dazHeightWidget) node._dazHeightWidget.value = data.height ?? 0
         reloadPromptWidget(node)
         renderPanel(node)
         updateOutputLabels(node, node._dazPrompts)
@@ -387,10 +396,9 @@ app.registerExtension({
       await loadDetail(node, sw?.value, node._dazSeqWidget?.value)
     }
 
-    // Persists the node's live fps/frame_count widget values into the
-    // currently-loaded stack entry. Called whenever either widget changes,
-    // since those inputs aren't otherwise saved anywhere on their own.
-    async function saveFrameSettings(node) {
+    // Persists the node's width/height widget values into the active
+    // sequence. Called whenever either widget changes.
+    async function saveDimensions(node) {
       const sw = node.widgets?.find(w => w.name === 'stack')
       if (!sw || sw.value === '(no prompt stacks)' || !node._dazStackName) return
       try {
@@ -400,13 +408,13 @@ app.registerExtension({
             label: sw.value, sequence: node._dazSeqRaw,
             sequence_name: node._dazSeqName, prompts: node._dazPrompts,
             save_mode: 'current',
-            fps: node._dazFpsWidget?.value, frame_count: node._dazFrameCountWidget?.value,
+            width: node._dazWidthWidget?.value || null, height: node._dazHeightWidget?.value || null,
           }),
         })
         const result = await r.json()
         if (!r.ok || result.error) throw new Error(result.error || r.statusText)
       } catch (e) {
-        console.warn('[DAZ TOOLS] PromptStackManager: could not save fps/frame_count', e)
+        console.warn('[DAZ TOOLS] PromptStackManager: could not save width/height', e)
       }
     }
 
@@ -433,10 +441,7 @@ app.registerExtension({
         if (!name) throw new Error('Name is required.')
         const r = await fetch('/daz/prompt-stack-create', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name, class: values.class || '',
-            fps: node._dazFpsWidget?.value, frame_count: node._dazFrameCountWidget?.value,
-          }),
+          body: JSON.stringify({ name, class: values.class || '' }),
         })
         const result = await r.json()
         if (!r.ok || result.error) throw new Error(result.error || r.statusText)
@@ -457,11 +462,13 @@ app.registerExtension({
       // sequence is currently loaded in the editor, not the one it opened on.
       let seqRaw = String(seqDetail.sequence)
 
-      // fps/frame_count are entry-level (stack-wide) node inputs, not stored
-      // sequence data — the live widget always wins over whatever's on file,
-      // so the editor is fed straight from the node, not from seqDetail.
-      const liveFps        = () => node._dazFpsWidget?.value        ?? seqDetail.fps ?? 0
-      const liveFrameCount = () => node._dazFrameCountWidget?.value ?? seqDetail.frame_count ?? 0
+      // fps/frame_count are stack-wide and only time the editor's segments.
+      // A wired input fills its box and locks it: with its source's field, or
+      // the value the last run saved to the stack.
+      const fpsIn    = wiredInput(node, 'fps')
+      const fcIn     = wiredInput(node, 'frame_count')
+      let fps        = fpsIn.value ?? seqDetail.fps ?? 0
+      let frameCount = fcIn.value ?? seqDetail.frame_count ?? 0
 
       window.DazPromptEditor.open({
         // A function: a new sequence created from the editor moves seqRaw
@@ -474,8 +481,10 @@ app.registerExtension({
           prompts:      seqDetail.prompts || [],
           // The sequence's general images, for its General Reference Images box.
           sequenceMedia: seqDetail.extended_media,
-          fps:          { value: liveFps() },
-          frameCount:   { value: liveFrameCount() },
+          sequenceWidth:  seqDetail.width ?? null,
+          sequenceHeight: seqDetail.height ?? null,
+          fps:          { value: fps, locked: fpsIn.wired },
+          frameCount:   { value: frameCount, locked: fcIn.wired },
           activeIndex:  Number.isInteger(hooks.activeIndex) ? hooks.activeIndex : null,
 
           onNewSequence: async () => {
@@ -501,7 +510,8 @@ app.registerExtension({
             return {
               sequenceName: d.seq_name || '', prompts: d.prompts || [],
               sequenceMedia: d.extended_media,
-              fps: { value: liveFps() }, frameCount: { value: liveFrameCount() },
+              sequenceWidth: d.width ?? null, sequenceHeight: d.height ?? null,
+              fps: { value: fps }, frameCount: { value: frameCount },
             }
           },
 
@@ -528,6 +538,8 @@ app.registerExtension({
         },
 
         onSave: async (updates) => {
+          fps        = updates.fps?.value ?? fps
+          frameCount = updates.frame_count?.value ?? frameCount
           try {
             const r = await fetch('/daz/prompt-stack-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -535,8 +547,9 @@ app.registerExtension({
                 label: sw.value, sequence: seqRaw,
                 sequence_name: updates.sequence_name, prompts: updates.prompts,
                 extended_media: updates.extended_media,
+                width: updates.width, height: updates.height,
                 save_mode: 'current',
-                fps: liveFps(), frame_count: liveFrameCount(),
+                fps, frame_count: frameCount,
               }),
             })
             const result = await r.json()
@@ -815,6 +828,7 @@ app.registerExtension({
               body: JSON.stringify({
                 label: sw.value, sequence_name: values.name.trim(),
                 prompts: detail.prompts || [], extended_media: detail.extended_media,
+                width: detail.width, height: detail.height,
                 save_mode: 'new_sequence',
               }),
             })
@@ -873,7 +887,6 @@ app.registerExtension({
               label: sw.value, sequence: node._dazSeqRaw, sequence_name: node._dazSeqName,
               prompts: node._dazPrompts, save_mode: 'current',
               new_name: newName, class: classVal,
-              fps: node._dazFpsWidget?.value, frame_count: node._dazFrameCountWidget?.value,
             }),
           })
           const result = await r.json()
@@ -991,7 +1004,7 @@ app.registerExtension({
           ${row('ID',       node._dazStackId || '')}
           ${row('Sequence', node._dazSeqName || '')}
           ${row('Prompts',  String(prompts.length))}
-          ${rowPair('FPS', node._dazFpsWidget?.value, 'Frame Count', node._dazFrameCountWidget?.value)}
+          ${rowPair('Width', node._dazWidthWidget?.value, 'Height', node._dazHeightWidget?.value)}
         </table>
         ${generalMediaHtml(node)}
         ${rowDivider()}
@@ -1033,8 +1046,8 @@ app.registerExtension({
       const promptWidget = this.widgets?.find(w => w.name === 'prompt')
       this._dazSeqWidget        = seqWidget
       this._dazPromptWidget     = promptWidget
-      this._dazFpsWidget        = this.widgets?.find(w => w.name === 'fps')
-      this._dazFrameCountWidget = this.widgets?.find(w => w.name === 'frame_count')
+      this._dazWidthWidget      = this.widgets?.find(w => w.name === 'width')
+      this._dazHeightWidget     = this.widgets?.find(w => w.name === 'height')
 
       if (stackWidget)  stackWidget.label  = 'Prompt Stack'
       if (seqWidget)    seqWidget.label    = 'Prompt Sequence'
@@ -1093,18 +1106,13 @@ app.registerExtension({
           renderPanel(this)
         }
       }
-      if (this._dazFpsWidget) {
-        const origCb = this._dazFpsWidget.callback
-        this._dazFpsWidget.callback = async (value) => {
+      for (const w of [this._dazWidthWidget, this._dazHeightWidget]) {
+        if (!w) continue
+        const origCb = w.callback
+        w.callback = async (value) => {
           origCb?.call(this, value)
-          await saveFrameSettings(this)
-        }
-      }
-      if (this._dazFrameCountWidget) {
-        const origCb = this._dazFrameCountWidget.callback
-        this._dazFrameCountWidget.callback = async (value) => {
-          origCb?.call(this, value)
-          await saveFrameSettings(this)
+          renderPanel(this)
+          await saveDimensions(this)
         }
       }
 
