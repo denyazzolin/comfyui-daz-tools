@@ -943,7 +943,15 @@
         if (!p.extended_media || typeof p.extended_media !== 'object') p.extended_media = { images: [] }
         return p.extended_media
       })
-      if (seqMedia) makeRefBox(mediaCol, 'General Reference Images', () => seqMedia, '#262626')
+      if (seqMedia) {
+        // A divider and a note between the prompt's box and the sequence's
+        mediaCol.appendChild(el('div', 'border-top:1px solid #aaa;margin:2px 0 6px'))
+        const note = el('div', 'color:#999;font-size:11px;text-align:center;margin-bottom:10px')
+        note.textContent = 'The Reference Images for a specific prompt (set above) take precedence ' +
+          'over the general references (set below). They do not stack together.'
+        mediaCol.appendChild(note)
+        makeRefBox(mediaCol, 'General Reference Images', () => seqMedia, '#262626')
+      }
       riLoadFiles().then(riPaint)
     }
 
