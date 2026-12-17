@@ -26,6 +26,10 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 > [!TIP]
 > **What's new in v5.8** — all in the [Prompt Stack](#prompt-stack-manager-utils--prompt-stack-splitter-utils)
 >
+> - **Width and height for sequences and prompts.** The Prompt Stack Splitter has new `width` and `height` outputs. They carry the prompt's own pair when set, else its sequence's, else nothing. Set the sequence's on the node or in the stack editor (**W**/**H**), and a prompt's in the editor under the Master line.
+> - **See the reference images on the panel.** The node's panel previews the sequence's general reference images and each prompt's own. The External Prompt now hands on the sequence's general images too.
+> - **A taller panel.** The panel now grows and shrinks with the node's height.
+> - **New classes:** Flux 2 Klein, Flux 3, Flux 3 Klein, Moss Image and Ideogram.
 > - **FPS and Frame Count are now wired inputs.** The Prompt Stack Manager's **fps** and **frame_count** fields are gone. In their place are optional **fps** and **frame_count** inputs, which take a wire only. Wired, their values go to the Splitter and lock the stack editor's FPS and Frames boxes. Unwired, the stack's stored values are used, set in the stack editor. The two fields' old place on the node now holds the sequence's **width** and **height**, which are saved to the sequence when the workflow runs.
 >
 > ⚠️ **Breaking change for workflows that use the Prompt Stack Manager.** A workflow saved before v5.8 has its old FPS and Frame Count values in the slots that are now **width** and **height**. When the node's stack is found, the node replaces them with the sequence's own width and height when the workflow loads. If the stack is missing, they stay and go out as a width and height, for example 16 × 81. A workflow saved in API format lacks **width** and **height** and fails to run. Any wire into the old fields may not reconnect. Check each Prompt Stack Manager after loading, rewire **fps** and **frame_count** if you need them, and save the workflow again.
