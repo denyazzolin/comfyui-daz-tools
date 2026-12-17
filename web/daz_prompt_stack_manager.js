@@ -344,6 +344,7 @@ app.registerExtension({
         node._dazStackClass = ''
         node._dazSeqRaw     = '0'
         node._dazSeqName    = ''
+        node._dazSeqMedia   = null
         node._dazPrompts    = []
         reloadPromptWidget(node)
         renderPanel(node)
@@ -365,6 +366,7 @@ app.registerExtension({
         node._dazStackClass = data.class || ''
         node._dazSeqRaw     = data.sequence || '0'
         node._dazSeqName    = data.seq_name || ''
+        node._dazSeqMedia   = data.extended_media || null
         node._dazPrompts    = (data.prompts || []).slice(0, MAX_PROMPTS)
         if (stackChanged) {
           if (node._dazFpsWidget)        node._dazFpsWidget.value = data.fps ?? 0
@@ -894,8 +896,47 @@ app.registerExtension({
 
     // ── Panel render (read-only display) ────────────────────────────────────
 
+    // An extended_media block's image files, in slot order.
+    function mediaFiles(media) {
+      const rows = Array.isArray(media?.images) ? media.images : []
+      return rows.filter(r => r && r.image_path)
+        .sort((a, b) => Number(a.order) - Number(b.order))
+        .map(r => String(r.image_path))
+    }
+
+    // Up to `max` w x h preview boxes. Past `max`, the last box counts the
+    // images not previewed, itself included.
+    function thumbsHtml(files, max, w, h, moreText) {
+      const shown = files.length > max ? files.slice(0, max - 1) : files
+      const rest  = files.length - shown.length
+      const cell  = `flex:none;width:${w}px;height:${h}px;box-sizing:border-box;border:1px solid #444;` +
+        'border-radius:3px;background:#2a2a2a;overflow:hidden;display:flex;align-items:center;justify-content:center'
+      return shown.map(f =>
+        `<div style="${cell}"><img data-dz-thumb="${esc(f)}" title="${esc(f)}"
+          src="${esc(`/view?filename=${encodeURIComponent(f)}&type=input`)}"
+          style="max-width:100%;max-height:100%;object-fit:contain"></div>`
+      ).join('') + (rest > 0
+        ? `<div style="${cell};color:#aaa;font-size:10px;text-align:center">${esc(moreText(rest))}</div>` : '')
+    }
+
+    function generalMediaHtml(node) {
+      const files = mediaFiles(node._dazSeqMedia)
+      const inner = files.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px">${thumbsHtml(files, 4, 60, 80, n => `+ ${n} images`)}</div>`
+        : `<p style="margin:2px 0;text-align:center;color:#888;font-size:11px;font-family:monospace">No general reference images</p>`
+      return `<div style="padding:4px 8px">${box('General Reference Images', inner)}</div>`
+    }
+
     function promptPanelHtml(p, idx) {
       const posType = VALID_PROMPT_TYPES.includes(p.positive_prompt?.type) ? p.positive_prompt.type : DEFAULT_PROMPT_TYPE
+      const files   = mediaFiles(p.extended_media)
+      const media   = files.length ? `
+          <tr>
+            <td style="color:#999;padding:3px 10px;white-space:nowrap;vertical-align:top">Media</td>
+            <td colspan="3" style="padding:3px 10px">
+              <div style="display:flex;flex-wrap:wrap;gap:6px">${thumbsHtml(files, 4, 40, 50, n => `+ ${n}`)}</div>
+            </td>
+          </tr>` : ''
       return `
         <div style="padding:4px 10px 0;color:#54af7b;font-size:10px;font-weight:bold">Prompt ${idx + 1}${p.label ? ` — ${esc(p.label)}` : ''}</div>
         <table style="font-family:monospace;font-size:12px;border-collapse:collapse;width:100%">
@@ -904,6 +945,7 @@ app.registerExtension({
           ${row('Negative',    trunc(p.negative_prompt?.text || ''))}
           ${row('Qualifiers',  trunc(p.trail_prompt?.text || ''))}
           ${row('Prompt Type', PROMPT_TYPE_LABELS[posType])}
+          ${media}
         </table>`
     }
 
@@ -951,9 +993,19 @@ app.registerExtension({
           ${row('Prompts',  String(prompts.length))}
           ${rowPair('FPS', node._dazFpsWidget?.value, 'Frame Count', node._dazFrameCountWidget?.value)}
         </table>
+        ${generalMediaHtml(node)}
         ${rowDivider()}
         ${promptsHtml}
       `
+
+      // A preview that can't load gets a warning sign in its place
+      wrap.querySelectorAll('img[data-dz-thumb]').forEach(img => img.addEventListener('error', () => {
+        const warn = document.createElement('span')
+        warn.textContent   = '⚠'
+        warn.title         = `Can't preview ${img.dataset.dzThumb}: the file is missing or its format can't be shown`
+        warn.style.cssText = 'color:#e0a030;font-size:16px'
+        img.replaceWith(warn)
+      }))
 
       wrap.querySelector('#ps-new-stack')?.addEventListener('click', () => doCreateStack(node))
       wrap.querySelector('#ps-edit-stack')?.addEventListener('click', () => openEditSequenceModal(node))
@@ -971,6 +1023,7 @@ app.registerExtension({
       this._dazStackClass = ''
       this._dazSeqRaw     = '0'
       this._dazSeqName    = ''
+      this._dazSeqMedia   = null
       this._dazPrompts    = []
       this._dazLastExtWired = false
       this._dazAllStacks  = []
