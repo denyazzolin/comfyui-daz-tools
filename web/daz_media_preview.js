@@ -1,4 +1,5 @@
 import { app } from '../../scripts/app.js'
+import { api } from '../../scripts/api.js'
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -85,7 +86,7 @@ function render(node) {
     const cell = el('div', 'daz-mp-cell')
     if (m.filename) {
       const img = document.createElement('img')
-      img.src = `/view?filename=${encodeURIComponent(m.filename)}&type=temp`
+      img.src = api.apiURL(`/view?filename=${encodeURIComponent(m.filename)}&type=temp`)
       cell.append(img)
     } else {
       cell.append(el('div', 'daz-mp-note', '♪'))

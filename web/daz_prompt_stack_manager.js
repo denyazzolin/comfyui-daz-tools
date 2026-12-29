@@ -6,6 +6,7 @@
 // lines are built around the models/dims/loras WorkflowConfig schema).
 
 import { app } from '../../scripts/app.js'
+import { api } from '../../scripts/api.js'
 
 const MAX_PROMPTS = 12
 const MAX_SEQUENCES = 10 // sequences per stack
@@ -294,7 +295,7 @@ app.registerExtension({
 
     async function reloadStackWidget(node) {
       try {
-        const r = await fetch('/daz/prompt-stack-list')
+        const r = await api.fetchApi('/daz/prompt-stack-list')
         node._dazAllStacks = r.ok ? await r.json() : []
       } catch (e) {
         console.warn('[DAZ TOOLS] PromptStackManager: could not reload stack list', e)
@@ -312,7 +313,7 @@ app.registerExtension({
         return
       }
       try {
-        const r = await fetch(`/daz/prompt-stack-sequences?label=${encodeURIComponent(stackLabel)}`)
+        const r = await api.fetchApi(`/daz/prompt-stack-sequences?label=${encodeURIComponent(stackLabel)}`)
         const seqs = r.ok ? await r.json() : []
         const list = seqs.map(seqDisplay)
         sw.options.values = list.length ? list : ['0']
@@ -374,7 +375,7 @@ app.registerExtension({
       try {
         const url = `/daz/prompt-stack-detail?label=${encodeURIComponent(stackLabel)}` +
           `&sequence=${encodeURIComponent(rawSeq(seqValue))}`
-        const r = await fetch(url)
+        const r = await api.fetchApi(url)
         const data = await r.json()
         if (!r.ok || data.error) throw new Error(data.error || r.statusText)
         node._dazStackName  = data.name
@@ -408,7 +409,7 @@ app.registerExtension({
       const sw = node.widgets?.find(w => w.name === 'stack')
       if (!sw || sw.value === '(no prompt stacks)' || !node._dazStackName) return
       try {
-        const r = await fetch('/daz/prompt-stack-save', {
+        const r = await api.fetchApi('/daz/prompt-stack-save', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             label: sw.value, sequence: node._dazSeqRaw,
@@ -445,7 +446,7 @@ app.registerExtension({
       ], 'Create', async (values) => {
         const name = values.name.trim()
         if (!name) throw new Error('Name is required.')
-        const r = await fetch('/daz/prompt-stack-create', {
+        const r = await api.fetchApi('/daz/prompt-stack-create', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name, class: values.class || '' }),
         })
@@ -499,7 +500,7 @@ app.registerExtension({
             if (hooks.getSeqCount() >= MAX_SEQUENCES) {
               throw new Error(`A prompt stack can have at most ${MAX_SEQUENCES} sequences.`)
             }
-            const r = await fetch('/daz/prompt-stack-save', {
+            const r = await api.fetchApi('/daz/prompt-stack-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, sequence_name: 'New Sequence Name',
@@ -508,7 +509,7 @@ app.registerExtension({
             })
             const result = await r.json()
             if (!r.ok || result.error) throw new Error(result.error || r.statusText)
-            const dr = await fetch(
+            const dr = await api.fetchApi(
               `/daz/prompt-stack-detail?label=${encodeURIComponent(sw.value)}` +
               `&sequence=${encodeURIComponent(result.sequence)}`)
             const d = await dr.json()
@@ -524,7 +525,7 @@ app.registerExtension({
           },
 
           onDeleteSequence: async () => {
-            const r = await fetch('/daz/prompt-stack-delete', {
+            const r = await api.fetchApi('/daz/prompt-stack-delete', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ label: sw.value, sequence: seqRaw, delete_mode: 'sequence' }),
             })
@@ -549,7 +550,7 @@ app.registerExtension({
           fps        = updates.fps?.value ?? fps
           frameCount = updates.frame_count?.value ?? frameCount
           try {
-            const r = await fetch('/daz/prompt-stack-save', {
+            const r = await api.fetchApi('/daz/prompt-stack-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, sequence: seqRaw,
@@ -588,7 +589,7 @@ app.registerExtension({
       let seqCount = 0
       async function refreshCount(selectRaw) {
         try {
-          const r = await fetch(`/daz/prompt-stack-sequences?label=${encodeURIComponent(sw.value)}`)
+          const r = await api.fetchApi(`/daz/prompt-stack-sequences?label=${encodeURIComponent(sw.value)}`)
           const seqs = r.ok ? await r.json() : []
           seqCount = seqs.length
         } catch (e) {
@@ -605,7 +606,7 @@ app.registerExtension({
       try {
         const url = `/daz/prompt-stack-detail?label=${encodeURIComponent(sw.value)}` +
           `&sequence=${encodeURIComponent(seqRawToOpen)}`
-        const r = await fetch(url)
+        const r = await api.fetchApi(url)
         const data = await r.json()
         if (!r.ok || data.error) throw new Error(data.error || r.statusText)
         openStackPromptEditor(node, sw, data, {
@@ -668,7 +669,7 @@ app.registerExtension({
 
       async function refreshSeqList(selectRaw) {
         try {
-          const r = await fetch(`/daz/prompt-stack-sequences?label=${encodeURIComponent(sw.value)}`)
+          const r = await api.fetchApi(`/daz/prompt-stack-sequences?label=${encodeURIComponent(sw.value)}`)
           seqList = r.ok ? await r.json() : []
         } catch (e) {
           console.warn('[DAZ TOOLS] PromptStackManager: could not reload sequence list', e)
@@ -698,7 +699,7 @@ app.registerExtension({
         try {
           const url = `/daz/prompt-stack-detail?label=${encodeURIComponent(sw.value)}` +
             `&sequence=${encodeURIComponent(seqRawToOpen)}`
-          const r = await fetch(url)
+          const r = await api.fetchApi(url)
           const data = await r.json()
           if (!r.ok || data.error) throw new Error(data.error || r.statusText)
           openStackPromptEditor(node, sw, data, {
@@ -768,7 +769,7 @@ app.registerExtension({
           ], 'Duplicate', async (values) => {
             const newName = values.name.trim()
             if (!newName) throw new Error('Name is required.')
-            const r = await fetch('/daz/prompt-stack-duplicate', {
+            const r = await api.fetchApi('/daz/prompt-stack-duplicate', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, new_name: newName,
@@ -787,7 +788,7 @@ app.registerExtension({
             `Delete stack "${stackNameVal}" and all its sequences? This cannot be undone.`,
             'Delete',
             async () => {
-              const r = await fetch('/daz/prompt-stack-delete', {
+              const r = await api.fetchApi('/daz/prompt-stack-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ label: sw.value, delete_mode: 'stack' }),
               })
@@ -806,7 +807,7 @@ app.registerExtension({
             if (seqList.length >= MAX_SEQUENCES) {
               throw new Error(`A prompt stack can have at most ${MAX_SEQUENCES} sequences.`)
             }
-            const r = await fetch('/daz/prompt-stack-save', {
+            const r = await api.fetchApi('/daz/prompt-stack-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, sequence_name: values.name.trim(),
@@ -827,11 +828,11 @@ app.registerExtension({
             if (seqList.length >= MAX_SEQUENCES) {
               throw new Error(`A prompt stack can have at most ${MAX_SEQUENCES} sequences.`)
             }
-            const dr = await fetch(`/daz/prompt-stack-detail?label=${encodeURIComponent(sw.value)}` +
+            const dr = await api.fetchApi(`/daz/prompt-stack-detail?label=${encodeURIComponent(sw.value)}` +
               `&sequence=${encodeURIComponent(selectedSeqRaw)}`)
             const detail = await dr.json()
             if (!dr.ok || detail.error) throw new Error(detail.error || dr.statusText)
-            const r = await fetch('/daz/prompt-stack-save', {
+            const r = await api.fetchApi('/daz/prompt-stack-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label: sw.value, sequence_name: values.name.trim(),
@@ -854,7 +855,7 @@ app.registerExtension({
             `Delete sequence "${label}"? This cannot be undone.`,
             'Delete',
             async () => {
-              const r = await fetch('/daz/prompt-stack-delete', {
+              const r = await api.fetchApi('/daz/prompt-stack-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ label: sw.value, sequence: selectedSeqRaw, delete_mode: 'sequence' }),
               })
@@ -889,7 +890,7 @@ app.registerExtension({
           return
         }
         try {
-          const r = await fetch('/daz/prompt-stack-save', {
+          const r = await api.fetchApi('/daz/prompt-stack-save', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               label: sw.value, sequence: node._dazSeqRaw, sequence_name: node._dazSeqName,
@@ -934,7 +935,7 @@ app.registerExtension({
         'border-radius:3px;background:#2a2a2a;overflow:hidden;display:flex;align-items:center;justify-content:center'
       return shown.map(f =>
         `<div style="${cell}"><img data-dz-thumb="${esc(f)}" title="${esc(f)}"
-          src="${esc(`/view?filename=${encodeURIComponent(f)}&type=input`)}"
+          src="${esc(api.apiURL(`/view?filename=${encodeURIComponent(f)}&type=input`))}"
           style="max-width:100%;max-height:100%;object-fit:contain"></div>`
       ).join('') + (rest > 0
         ? `<div style="${cell};color:#aaa;font-size:10px;text-align:center">${esc(moreText(rest))}</div>` : '')

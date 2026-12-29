@@ -23,6 +23,8 @@
 //   width/height. Each prompt's own width/height are edited below the master line.
 // stackMode.fps/frameCount = { value, locked }: locked shows the value read-only.
 
+import { api } from '../../scripts/api.js'
+
 ;(function () {
   'use strict'
 
@@ -785,7 +787,7 @@
 
     async function riLoadFiles() {
       try {
-        const r = await fetch('/daz/folder-files?folder=input')
+        const r = await api.fetchApi('/daz/folder-files?folder=input')
         const files = r.ok ? await r.json() : []
         riFiles = Array.isArray(files) ? files : []
       } catch (e) {
@@ -872,7 +874,7 @@
         sel.value = f
 
         const img = q('img')
-        const src = f ? `/view?filename=${encodeURIComponent(f)}&type=input` : ''
+        const src = f ? api.apiURL(`/view?filename=${encodeURIComponent(f)}&type=input`) : ''
         if ((img.getAttribute('src') || '') !== src) {
           if (src) img.src = src
           else img.removeAttribute('src')
@@ -921,7 +923,7 @@
           const fd = new FormData()
           fd.append('image', f)
           fd.append('type', 'input')
-          const r = await fetch('/upload/image', { method: 'POST', body: fd })
+          const r = await api.fetchApi('/upload/image', { method: 'POST', body: fd })
           if (!r.ok) throw new Error(r.statusText)
           const name = (await r.json()).name
           await riLoadFiles()

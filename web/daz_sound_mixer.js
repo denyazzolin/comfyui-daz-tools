@@ -1,4 +1,5 @@
 import { app } from "../../scripts/app.js"
+import { api } from "../../scripts/api.js"
 
 const CLASS = "daz_sound_mixer"
 
@@ -202,7 +203,7 @@ function loadAudioMeta(filename) {
   if (_audioMetaCache.has(filename)) return _audioMetaCache.get(filename)
   const p = (async () => {
     try {
-      const res = await fetch(`/view?filename=${encodeURIComponent(filename)}&type=input`)
+      const res = await api.fetchApi(`/view?filename=${encodeURIComponent(filename)}&type=input`)
       if (res.status === 404) {
         // Not remembered: a later upload can bring the file back under the
         // same name, and that one must be fetched rather than written off.
@@ -229,7 +230,7 @@ async function uploadAudioFile(file) {
   body.append("image", file, file.name)
   body.append("type", "input")
   body.append("subfolder", "")
-  const res = await fetch("/upload/image", { method: "POST", body })
+  const res = await api.fetchApi("/upload/image", { method: "POST", body })
   if (!res.ok) throw new Error(`upload failed (${res.status})`)
   const data = await res.json()
   return data.subfolder ? `${data.subfolder}/${data.name}` : data.name
@@ -242,7 +243,7 @@ async function uploadAudioFile(file) {
 // asking the server rather than probing first means there is no window
 // between the check and the write.
 async function saveMixFile(folder, name, mix, overwrite) {
-  const res = await fetch("/daz/sound-mixer/mix-save", {
+  const res = await api.fetchApi("/daz/sound-mixer/mix-save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ folder, name, mix, overwrite: !!overwrite }),
@@ -261,7 +262,7 @@ async function saveMixFile(folder, name, mix, overwrite) {
 // files aren't opened for it, so an unreadable one is reported when it's
 // actually picked rather than quietly missing from the list.
 async function listMixFiles() {
-  const res = await fetch("/daz/sound-mixer/mix-list")
+  const res = await api.fetchApi("/daz/sound-mixer/mix-list")
   let data = null
   try { data = await res.json() } catch { /* server sent no JSON body */ }
   if (!res.ok) throw new Error(data?.error || `list failed (${res.status})`)
@@ -274,7 +275,7 @@ async function listMixFiles() {
 // migrated on the way out and comes back as the current one.
 async function loadMixFile(folder, name) {
   const qs = `folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`
-  const res = await fetch(`/daz/sound-mixer/mix-load?${qs}`)
+  const res = await api.fetchApi(`/daz/sound-mixer/mix-load?${qs}`)
   let data = {}
   try { data = await res.json() } catch { /* server sent no JSON body */ }
   if (!res.ok) throw new Error(data.error || `load failed (${res.status})`)
@@ -285,7 +286,7 @@ async function loadMixFile(folder, name) {
 // removed and names those in `errors`, so one locked file doesn't hide the
 // rest having gone.
 async function deleteMixFiles(items) {
-  const res = await fetch("/daz/sound-mixer/mix-delete", {
+  const res = await api.fetchApi("/daz/sound-mixer/mix-delete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ items }),
@@ -299,7 +300,7 @@ async function deleteMixFiles(items) {
 // fps/duration/frame count come from the server (PyAV), since browsers don't
 // reliably expose a container's real frame rate.
 async function probeMovie(filename) {
-  const res = await fetch(`/daz/sound-mixer/video-info?filename=${encodeURIComponent(filename)}`)
+  const res = await api.fetchApi(`/daz/sound-mixer/video-info?filename=${encodeURIComponent(filename)}`)
   const info = await res.json()
   if (!res.ok || info.error) throw new Error(info.error || `probe failed (${res.status})`)
   return info
@@ -1511,7 +1512,7 @@ function openMixEditor(node) {
       border:1px solid #3a3a3a; border-radius:4px; overflow:hidden;
     `
     const videoEl = document.createElement("video")
-    videoEl.src = `/view?filename=${encodeURIComponent(filename)}&type=input`
+    videoEl.src = api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input`)
     // Follows the restored checkbox rather than always starting muted, so a
     // reopened panel behaves the way it was left without needing a click.
     videoEl.muted = !playAudioChk.checked
