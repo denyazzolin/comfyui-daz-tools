@@ -1,4 +1,5 @@
 import { app } from "../../scripts/app.js"
+import { api } from "../../scripts/api.js"
 
 const CLASS = "daz_sound_mixer"
 
@@ -202,7 +203,7 @@ function loadAudioMeta(filename) {
   if (_audioMetaCache.has(filename)) return _audioMetaCache.get(filename)
   const p = (async () => {
     try {
-      const res = await fetch(`/view?filename=${encodeURIComponent(filename)}&type=input`)
+      const res = await api.fetchApi(`/view?filename=${encodeURIComponent(filename)}&type=input`)
       if (res.status === 404) {
         // Not remembered: a later upload can bring the file back under the
         // same name, and that one must be fetched rather than written off.
@@ -229,7 +230,7 @@ async function uploadAudioFile(file) {
   body.append("image", file, file.name)
   body.append("type", "input")
   body.append("subfolder", "")
-  const res = await fetch("/upload/image", { method: "POST", body })
+  const res = await api.fetchApi("/upload/image", { method: "POST", body })
   if (!res.ok) throw new Error(`upload failed (${res.status})`)
   const data = await res.json()
   return data.subfolder ? `${data.subfolder}/${data.name}` : data.name
@@ -242,7 +243,7 @@ async function uploadAudioFile(file) {
 // asking the server rather than probing first means there is no window
 // between the check and the write.
 async function saveMixFile(folder, name, mix, overwrite) {
-  const res = await fetch("/daz/sound-mixer/mix-save", {
+  const res = await api.fetchApi("/daz/sound-mixer/mix-save", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ folder, name, mix, overwrite: !!overwrite }),
@@ -261,7 +262,7 @@ async function saveMixFile(folder, name, mix, overwrite) {
 // files aren't opened for it, so an unreadable one is reported when it's
 // actually picked rather than quietly missing from the list.
 async function listMixFiles() {
-  const res = await fetch("/daz/sound-mixer/mix-list")
+  const res = await api.fetchApi("/daz/sound-mixer/mix-list")
   let data = null
   try { data = await res.json() } catch { /* server sent no JSON body */ }
   if (!res.ok) throw new Error(data?.error || `list failed (${res.status})`)
@@ -274,7 +275,7 @@ async function listMixFiles() {
 // migrated on the way out and comes back as the current one.
 async function loadMixFile(folder, name) {
   const qs = `folder=${encodeURIComponent(folder)}&name=${encodeURIComponent(name)}`
-  const res = await fetch(`/daz/sound-mixer/mix-load?${qs}`)
+  const res = await api.fetchApi(`/daz/sound-mixer/mix-load?${qs}`)
   let data = {}
   try { data = await res.json() } catch { /* server sent no JSON body */ }
   if (!res.ok) throw new Error(data.error || `load failed (${res.status})`)
@@ -285,7 +286,7 @@ async function loadMixFile(folder, name) {
 // removed and names those in `errors`, so one locked file doesn't hide the
 // rest having gone.
 async function deleteMixFiles(items) {
-  const res = await fetch("/daz/sound-mixer/mix-delete", {
+  const res = await api.fetchApi("/daz/sound-mixer/mix-delete", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ items }),
@@ -299,7 +300,7 @@ async function deleteMixFiles(items) {
 // fps/duration/frame count come from the server (PyAV), since browsers don't
 // reliably expose a container's real frame rate.
 async function probeMovie(filename) {
-  const res = await fetch(`/daz/sound-mixer/video-info?filename=${encodeURIComponent(filename)}`)
+  const res = await api.fetchApi(`/daz/sound-mixer/video-info?filename=${encodeURIComponent(filename)}`)
   const info = await res.json()
   if (!res.ok || info.error) throw new Error(info.error || `probe failed (${res.status})`)
   return info
@@ -1511,7 +1512,7 @@ function openMixEditor(node) {
       border:1px solid #3a3a3a; border-radius:4px; overflow:hidden;
     `
     const videoEl = document.createElement("video")
-    videoEl.src = `/view?filename=${encodeURIComponent(filename)}&type=input`
+    videoEl.src = api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input`)
     // Follows the restored checkbox rather than always starting muted, so a
     // reopened panel behaves the way it was left without needing a click.
     videoEl.muted = !playAudioChk.checked
@@ -1659,7 +1660,38 @@ function openMixEditor(node) {
     // some browsers, so re-apply the current frame once it's actually ready.
     videoEl.addEventListener("loadedmetadata", () => requestSeek(Number(scrub.value)), { once: true })
 
-    scrub.addEventListener("input", () => setFromFrame(Number(scrub.value)))
+    // Borrows Play Mix's timeline playhead to mark where the movie is, while
+    // the scrubber is held and while the movie plays. Left alone during Play
+    // Mix, which drives that same line, and hidden past the mix's end.
+    function showMovieCursor(timelineS) {
+      if (!timelinePlayhead || playingId === "mix") return
+      if (!(timelineS >= 0) || timelineS > currentDuration()) {
+        timelinePlayhead.style.display = "none"
+        return
+      }
+      timelinePlayhead.style.left = `${timelineS * pxPerSec()}px`
+      timelinePlayhead.style.display = "block"
+    }
+    function hideMovieCursor() {
+      if (timelinePlayhead && playingId !== "mix") timelinePlayhead.style.display = "none"
+    }
+
+    scrub.addEventListener("input", () => {
+      setFromFrame(Number(scrub.value))
+      showMovieCursor(timelineTime(Number(scrub.value)))
+    })
+    // Released outside the slider still counts, hence the window listener.
+    scrub.addEventListener("pointerdown", () => {
+      showMovieCursor(timelineTime(Number(scrub.value)))
+      const release = () => {
+        window.removeEventListener("pointerup", release)
+        window.removeEventListener("pointercancel", release)
+        hideMovieCursor()
+      }
+      window.addEventListener("pointerup", release)
+      window.addEventListener("pointercancel", release) // a touch taken over as a scroll
+    })
+    scrub.addEventListener("blur", hideMovieCursor) // keyboard scrubbing ends here
 
     atInput.addEventListener("change", () => {
       let t = Number(atInput.value)
@@ -1721,6 +1753,7 @@ function openMixEditor(node) {
     displayWrap.style.cursor = "pointer"
     displayWrap.title = "Click to play/stop"
     let loopPlaying = false
+    let loopSession = 0 // bumped by each start, to spot a stale play() failure
     function onLoopTimeUpdate() {
       // currentTime is a source-domain time whatever the playback rate is.
       const frameIdx = Math.min(videoState.frameCount - 1, Math.round(videoEl.currentTime * videoState.sourceFps))
@@ -1731,9 +1764,33 @@ function openMixEditor(node) {
       videoEl.currentTime = 0
       videoEl.play().catch(() => { /* autoplay may be blocked */ })
     }
+    // Follows the movie per animation frame rather than on `timeupdate`,
+    // which fires only a few times a second and would make the line jump.
+    // currentTime is source-domain; the line sits in timeline seconds.
+    // Hidden once on going paused rather than on every paused frame, so a
+    // line the scrubber draws over a paused movie isn't wiped straight away.
+    let cursorRaf = null
+    let cursorShown = false
+    function trackMovieCursor() {
+      if (videoEl.paused || videoEl.ended) {
+        if (cursorShown) hideMovieCursor()
+        cursorShown = false
+      } else {
+        showMovieCursor(videoEl.currentTime * videoState.sourceFps / videoState.timelineFps)
+        cursorShown = true
+      }
+      cursorRaf = requestAnimationFrame(trackMovieCursor)
+    }
+    function stopMovieCursor() {
+      cancelAnimationFrame(cursorRaf)
+      cursorRaf = null
+      cursorShown = false
+      hideMovieCursor()
+    }
     function stopLoopPlayback() {
       if (!loopPlaying) return
       loopPlaying = false
+      stopMovieCursor()
       videoEl.removeEventListener("timeupdate", onLoopTimeUpdate)
       videoEl.removeEventListener("ended", onLoopEnded)
       try { videoEl.pause() } catch { /* already stopped */ }
@@ -1745,8 +1802,17 @@ function openMixEditor(node) {
       loopPlaying = true
       videoEl.addEventListener("timeupdate", onLoopTimeUpdate)
       videoEl.addEventListener("ended", onLoopEnded)
+      stopMovieCursor() // never two tracking loops at once
+      cursorRaf = requestAnimationFrame(trackMovieCursor)
+      // A play() that fails after a newer one has started (play, stop, play
+      // in quick succession) must not shut down the newer one.
+      const session = ++loopSession
       const p = videoEl.play()
-      if (p?.catch) p.catch(() => { loopPlaying = false })
+      if (p?.catch) p.catch(() => {
+        if (session !== loopSession) return
+        loopPlaying = false
+        stopMovieCursor()
+      })
     }
     displayWrap.addEventListener("click", () => {
       if (loopPlaying) stopLoopPlayback()
@@ -2739,9 +2805,10 @@ function openMixEditor(node) {
   }
   document.addEventListener("keydown", onKeyDown)
 
-  // Loading a saved mix rebuilds the movie panel from the file's movie.
-  // Deliberately no duration-mismatch prompt here — that belongs to the
-  // moment a movie is chosen, not to loading one already matched.
+  // Opening the editor, or loading a saved mix, rebuilds the movie panel from
+  // state's movie. Deliberately no duration-mismatch prompt here — that
+  // belongs to the moment a movie is chosen, not to loading one already
+  // matched.
   async function restoreMovie() {
     const filename = state.movie_filename
     if (!filename) return
@@ -2775,15 +2842,10 @@ function openMixEditor(node) {
     }
   }
 
-  // A movie remembered by the node is forgotten rather than reloaded: the
-  // panel preloads the whole file, and a workflow carries the last one used
-  // whether or not it is wanted again. Loading a saved mix still brings its own.
-  state.movie_filename = ""
-  state.movie_fps = 0
-  state.movie_play_audio = false
-  persist() // also writes back any row de-duplication normalizeBlocks() applied on load
+  persist() // write back any row de-duplication normalizeBlocks() applied on load
   renderSources()
   renderTimeline()
+  restoreMovie() // reopening the editor brings back the movie the node remembers
 }
 
 // ---------------------------------------------------------------------------

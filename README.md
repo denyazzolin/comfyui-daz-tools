@@ -24,37 +24,11 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
-> **What's new in v5.8** — all in the [Prompt Stack](#prompt-stack-manager-utils--prompt-stack-splitter-utils)
+> **What's new in v5.9**
 >
-> - **Width and height for sequences and prompts.** The Prompt Stack Splitter has new `width` and `height` outputs. They carry the prompt's own pair when set, else its sequence's, else nothing. Set the sequence's on the node or in the stack editor (**W**/**H**), and a prompt's in the editor under the Master line.
-> - **See the reference images on the panel.** The node's panel previews the sequence's general reference images and each prompt's own. The External Prompt now hands on the sequence's general images too.
-> - **A taller panel.** The panel now grows and shrinks with the node's height.
-> - **New classes:** Flux 2 Klein, Flux 3, Flux 3 Klein, Moss Image and Ideogram.
-> - **FPS and Frame Count are now wired inputs.** The Prompt Stack Manager's **fps** and **frame_count** fields are gone. In their place are optional **fps** and **frame_count** inputs, which take a wire only. Wired, their values go to the Splitter and lock the stack editor's FPS and Frames boxes. Unwired, the stack's stored values are used, set in the stack editor. The two fields' old place on the node now holds the sequence's **width** and **height**, which are saved to the sequence when the workflow runs.
->
-> ⚠️ **Breaking change for workflows that use the Prompt Stack Manager.** A workflow saved before v5.8 has its old FPS and Frame Count values in the slots that are now **width** and **height**. When the node's stack is found, the node replaces them with the sequence's own width and height when the workflow loads. If the stack is missing, they stay and go out as a width and height, for example 16 × 81. A workflow saved in API format lacks **width** and **height** and fails to run. Any wire into the old fields may not reconnect. Check each Prompt Stack Manager after loading, rewire **fps** and **frame_count** if you need them, and save the workflow again.
->
-> **What's new in v5.7** — all in the [Prompt Stack](#prompt-stack-manager-utils--prompt-stack-splitter-utils)
->
-> - **Reference images for each prompt.** The stack's prompt editor has a **Reference Images** box with 8 image slots per prompt. Pick an image from ComfyUI's `input` folder or upload one, see it in the preview, and give it a name.
-> - **Images for the whole sequence.** A **General Reference Images** box below it holds 8 slots shared by the sequence. Any prompt without images of its own uses these instead.
-> - **Get the images into your workflow.** The Prompt Stack Splitter has a new `extended_media` output. Wire it into the [Media Splitter](#media-splitter-utils) and each slot comes out on its own `image_1`…`image_8` output, labelled with its name.
-> - **12 prompts per sequence.** Up from 10, with matching `prompt_seq_11` and `prompt_seq_12` outputs.
-> - **An H3 Image class** for stacks, and new prompts now start as **Simple**, whatever the class.
->
-> **What's new in v5.6** — all in the [Sound Mixer](#sound-mixer-audio)
->
-> - **Start over in one click.** **Discard Audios** clears the sounds and the timeline, and **Clear All** also clears the movie. The old **Delete All** is now **Delete Timeline**, which clears only the timeline.
-> - **A gain for each sound.** Each sound has its own **Gain**, which every new placement of it starts with. You can still change any placement's gain afterwards.
-> - **See the fades on the timeline.** Placements show their fades as gradients from black, with a thin outline so you can still see where they start and end.
-> - **Missing files stay in the mix.** A sound whose file has gone from ComfyUI's `input` folder shows "file missing" and is greyed out instead of "could not decode". Upload the file again and it is all back.
-> - **Lighter on memory.** Reopening the editor no longer reloads the last movie, and the editor frees its decoded audio when you close it.
->
-> **What's new in v5.5**
->
-> - **More reference media.** A take now holds up to 8 images and 3 audio clips.
-> - **Spot images the model can't use as they are.** On the WAN, LTX and MiniMax H3 editors, an image whose width or height isn't a multiple of the model's size step (16 for WAN, 32 for LTX and H3) gets a yellow slot number and a "not div by" note.
-> - **Fix them with one tick.** Tick **force div by** on a flagged image and it is scaled down to the nearest size that fits, keeping its shape, with the new size shown under the original. If the image is also resized by the take's scale rule, both happen in one step, so it is only resampled once.
+> - **See the movie's position on the timeline.** In the [Sound Mixer](#sound-mixer-audio), dragging the movie's frame slider draws a green line on the timeline at that frame's time, the same line **Play Mix** draws, and it goes away when you let go. Click the video to play it and the line follows along until playback stops.
+> - **The movie stays loaded.** Reopening the Sound Mixer editor brings back the movie you had loaded, with its FPS override and **Play Audio** setting.
+> - **Ready for current ComfyUI.** The nodes now talk to ComfyUI through its `/api` routes, so recent ComfyUI versions no longer log "called without the /api prefix" deprecation warnings for them. Older ComfyUI versions keep working.
 
 These nodes let you store named workflow configurations **"scenes"** — models, prompts, dimensions, LoRAs, and sampling parameters — and switch between them using a dropdown. When you select a scene, the node loads all the models, vae, loras, etc and sends every value downstream automatically for you to wire to your ComfyUI workflows. There is no need to rewire anything when switching between scenes in a given workflow.
 
@@ -470,7 +444,9 @@ In general, the editor lets you: set the overall mix **duration**; add up to 16 
 
 A placement's width on the timeline is its trimmed length, and its fades show as gradients from black to its colour. Every placement has a thin grey outline, so a faded edge still shows where it starts and ends; the selected one shows a white border instead.
 
-The video isn't reloaded when you reopen the editor, so a movie from an earlier session doesn't take up memory unless you load it again. Loading a saved mix brings back that mix's movie. An **FPS** box beside Duration re-rates it: the movie plays back as if it ran at that frame rate, and every placement moves with the frame it was set against — a sound on frame 32 of a 32 fps movie sits at 1s and moves to 2s once the movie is called 16 fps. The value shows red while it differs from the file's own rate, and **Esc** in the box restores it. The override goes with the movie, so it has to be set again after reopening the editor, unless the movie came from a saved mix. Whenever the movie's length and the mix duration disagree, the editor offers to match them.
+While you drag the movie's frame slider, a green line on the timeline marks that frame's time, the same line **Play Mix** draws; it goes away when you let go. Clicking the video plays it, and the line follows along until playback stops. The line isn't shown past the end of the mix.
+
+Reopening the editor brings back the movie you had loaded, and loading a saved mix brings back that mix's movie. An **FPS** box beside Duration re-rates it: the movie plays back as if it ran at that frame rate, and every placement moves with the frame it was set against — a sound on frame 32 of a 32 fps movie sits at 1s and moves to 2s once the movie is called 16 fps. The value shows red while it differs from the file's own rate, and **Esc** in the box restores it. The override goes with the movie, and comes back with it when you reopen the editor. Whenever the movie's length and the mix duration disagree, the editor offers to match them.
 
 Three red buttons clear parts of the mix:
 

@@ -51,7 +51,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
       let _configFiles = []
       try {
-        const r = await fetch(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
+        const r = await api.fetchApi(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
         if (r.ok) _configFiles = await r.json()
       } catch (e) {
         console.warn(`[DAZ TOOLS] ${cfg.nodeDataName}: could not load config files`, e)
@@ -63,7 +63,7 @@ export function buildWorkflowConfigExtension(cfg) {
         const url = firstFile
           ? `/daz/workflow-configs-with-type?class=${encodeURIComponent(CLASS)}&file=${encodeURIComponent(firstFile)}`
           : `/daz/workflow-configs-with-type?class=${encodeURIComponent(CLASS)}`
-        const resp = await fetch(url)
+        const resp = await api.fetchApi(url)
         if (resp.ok) _initialConfigs = await resp.json()
       } catch (e) {
         console.warn(`[DAZ TOOLS] ${cfg.nodeDataName}: could not load configs`, e)
@@ -73,7 +73,7 @@ export function buildWorkflowConfigExtension(cfg) {
       async function getFolderFiles(folder) {
         if (folderFiles[folder]) return folderFiles[folder]
         try {
-          const r = await fetch(`/daz/folder-files?folder=${encodeURIComponent(folder)}`)
+          const r = await api.fetchApi(`/daz/folder-files?folder=${encodeURIComponent(folder)}`)
           folderFiles[folder] = r.ok ? await r.json() : []
         } catch {
           folderFiles[folder] = []
@@ -114,7 +114,7 @@ export function buildWorkflowConfigExtension(cfg) {
         const url = configsUrl(node,
           `/daz/workflow-configs-with-type?class=${encodeURIComponent(CLASS)}`)
         try {
-          const r = await fetch(url)
+          const r = await api.fetchApi(url)
           if (r.ok) node._dazAllConfigs = await r.json()
         } catch (e) {
           console.warn(`[DAZ TOOLS] ${cfg.nodeDataName}: could not reload configs`, e)
@@ -146,7 +146,7 @@ export function buildWorkflowConfigExtension(cfg) {
         try {
           const url = configsUrl(node,
             `/daz/workflow-config-versions?class=${encodeURIComponent(CLASS)}&label=${encodeURIComponent(configLabel)}`)
-          const r = await fetch(url)
+          const r = await api.fetchApi(url)
           if (!r.ok) return
           const versions = await r.json()
           if (gen !== node._dazVersionReloadGen) return
@@ -1613,7 +1613,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const vid = q(`#daz-em-videos-${n}-vid`)
             if (!vid) continue
             const file = n === active.videos ? (selOf('videos', n)?.value || '') : ''
-            const src  = file ? `/view?filename=${encodeURIComponent(file)}&type=input` : ''
+            const src  = file ? api.apiURL(`/view?filename=${encodeURIComponent(file)}&type=input`) : ''
             if ((vid.getAttribute('src') || '') === src) continue
             try { vid.pause() } catch (e) {}
             if (src) {
@@ -1901,7 +1901,7 @@ export function buildWorkflowConfigExtension(cfg) {
           const img = q(`#daz-em-images-${n}-img`)
           const ph  = q(`#daz-em-images-${n}-ph`)
           if (img) {
-            img.src = filename ? `/view?filename=${encodeURIComponent(filename)}&type=input` : ''
+            img.src = filename ? api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input`) : ''
             img.style.display = filename ? 'block' : 'none'
           }
           if (ph) ph.style.display = filename ? 'none' : ''
@@ -1918,7 +1918,7 @@ export function buildWorkflowConfigExtension(cfg) {
           st.hasAudio = st.probed = false
           if (filename) {
             try {
-              const r = await fetch(
+              const r = await api.fetchApi(
                 `/daz/sound-mixer/video-info?filename=${encodeURIComponent(filename)}`)
               if (!r.ok) throw new Error(r.statusText)
               const info = await r.json()
@@ -1987,7 +1987,7 @@ export function buildWorkflowConfigExtension(cfg) {
           stopAudio()
           const file = selOf('audios', n)?.value
           if (playing || !file) return
-          const el = new Audio(`/view?filename=${encodeURIComponent(file)}&type=input`)
+          const el = new Audio(api.apiURL(`/view?filename=${encodeURIComponent(file)}&type=input`))
           audioEl = el
           el.addEventListener('ended', stopAudio)
           audioOn = n
@@ -2029,7 +2029,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const fd = new FormData()
             fd.append('image', file)
             fd.append('type', 'input')
-            const r = await fetch('/upload/image', { method: 'POST', body: fd })
+            const r = await api.fetchApi('/upload/image', { method: 'POST', body: fd })
             if (!r.ok) throw new Error(r.statusText)
             name = (await r.json()).name
             delete folderFiles['input']
@@ -2504,7 +2504,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const label = cw?.value
             if (!label || label === '(no configs)') return
             try {
-              const r = await fetch('/daz/workflow-config-save', {
+              const r = await api.fetchApi('/daz/workflow-config-save', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   label, class: CLASS, file: currentFile(node), new_name: detail.name || '',
@@ -2541,7 +2541,7 @@ export function buildWorkflowConfigExtension(cfg) {
           const label = cw?.value
           if (!label || label === '(no configs)') return
           try {
-            const r = await fetch('/daz/workflow-config-save', {
+            const r = await api.fetchApi('/daz/workflow-config-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label, class: CLASS, file: currentFile(node), new_name: detail.name || '',
@@ -2578,7 +2578,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const label = cw?.value
             if (!label || label === '(no configs)') return
             try {
-              const r = await fetch('/daz/workflow-config-save', {
+              const r = await api.fetchApi('/daz/workflow-config-save', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   label, class: CLASS, file: currentFile(node), new_name: detail.name || '',
@@ -2661,7 +2661,7 @@ export function buildWorkflowConfigExtension(cfg) {
           const ver = rawVersion(version ?? node._dazCurrentVersion ?? node._dazVersionWidget?.value ?? '1')
           const url = configsUrl(node,
             `/daz/workflow-config-detail?class=${encodeURIComponent(CLASS)}&label=${encodeURIComponent(label)}&version=${encodeURIComponent(ver)}`)
-          const resp = await fetch(url)
+          const resp = await api.fetchApi(url)
           if (!resp.ok) throw new Error(resp.statusText)
           const data = await resp.json()
           if ('_source_file' in data) {
@@ -3233,7 +3233,7 @@ export function buildWorkflowConfigExtension(cfg) {
         // Initial image preview
         if (imageName) {
           const el = panel.querySelector('#daz-img-preview-el')
-          if (el) el.src = `/view?filename=${encodeURIComponent(imageName)}&type=input`
+          if (el) el.src = api.apiURL(`/view?filename=${encodeURIComponent(imageName)}&type=input`)
         }
 
         // ── Event handlers ────────────────────────────────────────────────
@@ -3285,7 +3285,7 @@ export function buildWorkflowConfigExtension(cfg) {
         function updatePreview(filename) {
           if (!prevEl || !prevPH) return
           if (filename) {
-            prevEl.src = `/view?filename=${encodeURIComponent(filename)}&type=input`
+            prevEl.src = api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input`)
             prevEl.style.display = 'block'
             prevPH.style.display = 'none'
           } else {
@@ -3337,7 +3337,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const fd = new FormData()
             fd.append('image', file)
             fd.append('type', 'input')
-            const r = await fetch('/upload/image', { method: 'POST', body: fd })
+            const r = await api.fetchApi('/upload/image', { method: 'POST', body: fd })
             if (!r.ok) throw new Error(r.statusText)
             const result = await r.json()
             delete folderFiles['input']
@@ -3372,7 +3372,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const fd = new FormData()
             fd.append('image', file)
             fd.append('type', 'input')
-            const r = await fetch('/upload/image', { method: 'POST', body: fd })
+            const r = await api.fetchApi('/upload/image', { method: 'POST', body: fd })
             if (!r.ok) throw new Error(r.statusText)
             const result = await r.json()
             delete folderFiles['input']
@@ -3408,7 +3408,7 @@ export function buildWorkflowConfigExtension(cfg) {
           const seedVal = parseInt(panel.querySelector('#daz-seed')?.value ?? '0', 10)
           const newSeed = { value: seedVal, randomize: e.target.checked }
           try {
-            const r = await fetch('/daz/workflow-config-save', {
+            const r = await api.fetchApi('/daz/workflow-config-save', {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 label, class: CLASS, file: currentFile(node), new_name: detail.name || '',
@@ -3655,7 +3655,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
         if (isNew) {
           try {
-            const r = await fetch(`/daz/presets?class=${encodeURIComponent(CLASS)}`)
+            const r = await api.fetchApi(`/daz/presets?class=${encodeURIComponent(CLASS)}`)
             if (r.ok) {
               const ps = await r.json()
               if (ps.length) openApplyPresetModal(node, panel, isNew)
@@ -3817,7 +3817,7 @@ export function buildWorkflowConfigExtension(cfg) {
       async function openPresetModal({ title, subtitle, renderActions }) {
         let presets = []
         try {
-          const r = await fetch(`/daz/presets?class=${encodeURIComponent(CLASS)}`)
+          const r = await api.fetchApi(`/daz/presets?class=${encodeURIComponent(CLASS)}`)
           if (r.ok) presets = await r.json()
         } catch (e) {}
 
@@ -4017,7 +4017,7 @@ export function buildWorkflowConfigExtension(cfg) {
               btn.disabled    = true
               if (errorEl) errorEl.textContent = ''
               try {
-                const r = await fetch('/daz/preset-save', {
+                const r = await api.fetchApi('/daz/preset-save', {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     class:          CLASS,
@@ -4147,7 +4147,7 @@ export function buildWorkflowConfigExtension(cfg) {
                     config_version:       node._dazCurrentVersion || '1',
                   }
                   if (typeInput) body.preset_type = typeInput.value
-                  const r = await fetch('/daz/preset-save', {
+                  const r = await api.fetchApi('/daz/preset-save', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(body),
                   })
@@ -4213,7 +4213,7 @@ export function buildWorkflowConfigExtension(cfg) {
               try {
                 const body = { class: CLASS, preset_name: presetName }
                 if (presetVersion !== undefined) body.preset_version = presetVersion
-                const r = await fetch('/daz/preset-delete', {
+                const r = await api.fetchApi('/daz/preset-delete', {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify(body),
                 })
@@ -4260,7 +4260,7 @@ export function buildWorkflowConfigExtension(cfg) {
             if (!label || label === '(no configs)') return
             const detail = node[keys.detail] || {}
             try {
-              const r = await fetch('/daz/workflow-config-save', {
+              const r = await api.fetchApi('/daz/workflow-config-save', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   label, class: CLASS, file: currentFile(node), new_name: detail.name || '',
@@ -4280,7 +4280,7 @@ export function buildWorkflowConfigExtension(cfg) {
               syncWidget(node)
               const detailUrl = configsUrl(node,
                 `/daz/workflow-config-detail?class=${encodeURIComponent(CLASS)}&label=${encodeURIComponent(result.label)}&version=${encodeURIComponent(node._dazCurrentVersion || '1')}`)
-              const detailResp = await fetch(detailUrl)
+              const detailResp = await api.fetchApi(detailUrl)
               if (detailResp.ok) node[keys.detail] = await detailResp.json()
               renderUseMode(node, node[keys.detail])
             } catch (err) {
@@ -4372,7 +4372,7 @@ export function buildWorkflowConfigExtension(cfg) {
         }
 
         try {
-          const r = await fetch('/daz/workflow-config-create', {
+          const r = await api.fetchApi('/daz/workflow-config-create', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
           })
@@ -4409,7 +4409,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
           const detailUrl = configsUrl(node,
             `/daz/workflow-config-detail?class=${encodeURIComponent(CLASS)}&label=${encodeURIComponent(result.label)}&version=${encodeURIComponent(result.version || '1')}`)
-          const detailResp = await fetch(detailUrl)
+          const detailResp = await api.fetchApi(detailUrl)
           if (detailResp.ok) node[keys.detail] = await detailResp.json()
 
           renderUseMode(node, node[keys.detail] || {})
@@ -4478,7 +4478,7 @@ export function buildWorkflowConfigExtension(cfg) {
         }
 
         try {
-          const r = await fetch('/daz/workflow-config-save', {
+          const r = await api.fetchApi('/daz/workflow-config-save', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
           })
@@ -4520,7 +4520,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
           const detailUrl = configsUrl(node,
             `/daz/workflow-config-detail?class=${encodeURIComponent(CLASS)}&label=${encodeURIComponent(result.label)}&version=${encodeURIComponent(result.version)}`)
-          const detailResp = await fetch(detailUrl)
+          const detailResp = await api.fetchApi(detailUrl)
           if (detailResp.ok) node[keys.detail] = await detailResp.json()
 
           node._dazEditPanelDirty = false
@@ -4703,7 +4703,7 @@ export function buildWorkflowConfigExtension(cfg) {
       async function showMovieFilePickerModal(node, wrap) {
         let files = []
         try {
-          const r = await fetch('/daz/config-files')
+          const r = await api.fetchApi('/daz/config-files')
           if (r.ok) files = await r.json()
         } catch (e) {
           console.warn(`[DAZ TOOLS] ${cfg.nodeDataName}: could not load movie files`, e)
@@ -4779,7 +4779,7 @@ export function buildWorkflowConfigExtension(cfg) {
         const srcGroup = fName(node[keys.detail]?.group) || 'All'
 
         try {
-          const r = await fetch('/daz/workflow-config-duplicate-config', {
+          const r = await api.fetchApi('/daz/workflow-config-duplicate-config', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               label, class: CLASS, file: currentFile(node), new_name: newName,
@@ -4802,7 +4802,7 @@ export function buildWorkflowConfigExtension(cfg) {
           if (targetFile) {
             node._dazConfigFile = targetFile
             try {
-              const fr = await fetch(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
+              const fr = await api.fetchApi(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
               if (fr.ok) {
                 _configFiles = await fr.json()
                 if (node._dazConfigFileWidget) {
@@ -4837,7 +4837,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
           const detailUrl = configsUrl(node,
             `/daz/workflow-config-detail?class=${encodeURIComponent(CLASS)}&label=${encodeURIComponent(result.label)}&version=${encodeURIComponent(result.version || '1')}`)
-          const detailResp = await fetch(detailUrl)
+          const detailResp = await api.fetchApi(detailUrl)
           if (detailResp.ok) node[keys.detail] = await detailResp.json()
 
           renderUseMode(node, node[keys.detail] || {})
@@ -4852,7 +4852,7 @@ export function buildWorkflowConfigExtension(cfg) {
       async function applyManagerSelectionToNode(node, file, sceneLabel, version, { classMismatch = false, fileName = '' } = {}) {
         node._dazConfigFile = file
         try {
-          const fr = await fetch(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
+          const fr = await api.fetchApi(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
           if (fr.ok) {
             _configFiles = await fr.json()
             if (!_configFiles.find(f => f.file === file)) {
@@ -4898,7 +4898,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
       async function reloadClassFilteredState(node) {
         try {
-          const fr = await fetch(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
+          const fr = await api.fetchApi(`/daz/config-files?class=${encodeURIComponent(CLASS)}`)
           if (fr.ok) {
             _configFiles = await fr.json()
             const cfWidget = node._dazConfigFileWidget
@@ -4934,7 +4934,7 @@ export function buildWorkflowConfigExtension(cfg) {
         if ((node._dazAllConfigs || []).length > 0) return
 
         try {
-          const fr       = await fetch('/daz/config-files')
+          const fr       = await api.fetchApi('/daz/config-files')
           const allFiles = fr.ok ? await fr.json() : []
           if (!allFiles.length) return // nothing anywhere — keep existing (default) virtual-file behavior
 
@@ -5133,7 +5133,7 @@ export function buildWorkflowConfigExtension(cfg) {
 
         async function fetchFiles() {
           try {
-            const r    = await fetch('/daz/movie-manager/files')
+            const r    = await api.fetchApi('/daz/movie-manager/files')
             const data = r.ok ? await r.json() : { folder: '', files: [] }
             folderName = data.folder || ''
             filesData  = data.files || []
@@ -5146,7 +5146,7 @@ export function buildWorkflowConfigExtension(cfg) {
         async function fetchScenes(file) {
           if (!file) { scenesData = []; return }
           try {
-            const r   = await fetch(`/daz/movie-manager/scenes?file=${encodeURIComponent(file)}`)
+            const r   = await api.fetchApi(`/daz/movie-manager/scenes?file=${encodeURIComponent(file)}`)
             scenesData = r.ok ? await r.json() : []
           } catch (e) {
             console.warn(`[DAZ TOOLS] ${cfg.nodeDataName}: movie manager could not load scenes`, e)
@@ -5211,7 +5211,7 @@ export function buildWorkflowConfigExtension(cfg) {
           showManagerConfirm(`Delete movie file "${file}"? This cannot be undone.`, 'Delete', async () => {
             lastError = ''
             try {
-              const r      = await fetch('/daz/movie-manager/file-delete', {
+              const r      = await api.fetchApi('/daz/movie-manager/file-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ file }),
               })
@@ -5231,7 +5231,7 @@ export function buildWorkflowConfigExtension(cfg) {
             submitLabel: 'Duplicate',
             onSubmit: async (filename, name) => {
               try {
-                const r      = await fetch('/daz/movie-manager/file-duplicate', {
+                const r      = await api.fetchApi('/daz/movie-manager/file-duplicate', {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ source_file: file, filename, name }),
                 })
@@ -5254,7 +5254,7 @@ export function buildWorkflowConfigExtension(cfg) {
             submitLabel: 'Create',
             onSubmit: async (filename, name) => {
               try {
-                const r      = await fetch('/daz/movie-manager/file-create', {
+                const r      = await api.fetchApi('/daz/movie-manager/file-create', {
                   method: 'POST', headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ filename, name }),
                 })
@@ -5275,7 +5275,7 @@ export function buildWorkflowConfigExtension(cfg) {
           showManagerConfirm('Delete ALL scenes in this movie? The file itself will remain, empty.', 'Delete All', async () => {
             lastError = ''
             try {
-              const r      = await fetch('/daz/movie-manager/scenes-delete-all', {
+              const r      = await api.fetchApi('/daz/movie-manager/scenes-delete-all', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ file: selectedFile }),
               })
@@ -5294,7 +5294,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const sceneName = selectedSceneName
             lastError = ''
             try {
-              const r      = await fetch('/daz/movie-manager/scene-delete', {
+              const r      = await api.fetchApi('/daz/movie-manager/scene-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ file: selectedFile, scene_name: sceneName }),
               })
@@ -5313,7 +5313,7 @@ export function buildWorkflowConfigExtension(cfg) {
             const sceneName = selectedSceneName
             lastError = ''
             try {
-              const r      = await fetch('/daz/movie-manager/scene-delete', {
+              const r      = await api.fetchApi('/daz/movie-manager/scene-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ file: selectedFile, scene_name: sceneName }),
               })
@@ -5333,7 +5333,7 @@ export function buildWorkflowConfigExtension(cfg) {
             lastError  = ''
             let cascaded = false
             try {
-              const r      = await fetch('/daz/movie-manager/take-delete', {
+              const r      = await api.fetchApi('/daz/movie-manager/take-delete', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ file: selectedFile, scene_name: selectedSceneName, version }),
               })
@@ -5629,7 +5629,7 @@ export function buildWorkflowConfigExtension(cfg) {
           '<p style="font-family:monospace;font-size:12px;color:#555;padding:16px">Deleting…</p>'
 
         try {
-          const r = await fetch('/daz/workflow-config-delete', {
+          const r = await api.fetchApi('/daz/workflow-config-delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ label, class: CLASS, file: currentFile(node), version, delete_mode: 'version' }),
           })
@@ -5734,7 +5734,7 @@ export function buildWorkflowConfigExtension(cfg) {
           '<p style="font-family:monospace;font-size:12px;color:#555;padding:16px">Deleting…</p>'
 
         try {
-          const r = await fetch('/daz/workflow-config-delete', {
+          const r = await api.fetchApi('/daz/workflow-config-delete', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ label, class: CLASS, file: currentFile(node), delete_mode: 'config' }),
           })
@@ -5791,7 +5791,7 @@ export function buildWorkflowConfigExtension(cfg) {
           'display:flex;align-items:center;justify-content:center;cursor:pointer',
         ].join(';')
         const img = document.createElement('img')
-        img.src = `/view?filename=${encodeURIComponent(filename)}&type=input`
+        img.src = api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input`)
         img.style.cssText =
           'max-width:90vw;max-height:90vh;border-radius:4px;box-shadow:0 4px 32px rgba(0,0,0,0.9);cursor:default'
         img.addEventListener('click', e => e.stopPropagation())
@@ -5801,7 +5801,7 @@ export function buildWorkflowConfigExtension(cfg) {
       }
 
       function playAudio(filename) {
-        const url = `/view?filename=${encodeURIComponent(filename)}&type=input`
+        const url = api.apiURL(`/view?filename=${encodeURIComponent(filename)}&type=input`)
         const audio = new Audio(url)
         audio.play().catch(err => console.warn('[DAZ TOOLS] audio playback failed', err))
       }
@@ -6005,7 +6005,7 @@ export function buildWorkflowConfigExtension(cfg) {
           // this.id, so the lookup could land on another node.
           if (this.graph && this.graph !== (app.rootGraph ?? app.graph)) return
           try {
-            const q     = await (await fetch('/queue')).json()
+            const q     = await (await api.fetchApi('/queue')).json()
             const item  = (q.queue_running || []).find(x => x[1] === promptId)
             const entry = item?.[2]?.[String(this.id)]
             const take  = entry?.class_type === cfg.nodeDataName ? entry.inputs?.take : null

@@ -1,4 +1,5 @@
 import { app } from '../../scripts/app.js'
+import { api } from '../../scripts/api.js'
 
 const PANEL_H   = 400
 const NODE_W    = 460
@@ -12,7 +13,7 @@ app.registerExtension({
 
     let lorasByCategory = {}
     try {
-      const resp = await fetch('/daz/loras-by-category')
+      const resp = await api.fetchApi('/daz/loras-by-category')
       if (resp.ok) lorasByCategory = await resp.json()
     } catch (e) {
       console.warn('[DAZ TOOLS] LoraInspector: could not load category data', e)
@@ -44,7 +45,7 @@ app.registerExtension({
       node._dazLoraWrap.innerHTML = placeholder('Loading…')
 
       try {
-        const resp = await fetch(`/daz/lora-info?path=${encodeURIComponent(path)}`)
+        const resp = await api.fetchApi(`/daz/lora-info?path=${encodeURIComponent(path)}`)
         if (!resp.ok) throw new Error(resp.statusText)
         const data = await resp.json()
         node._dazLoraWrap.innerHTML = data.html
