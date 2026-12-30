@@ -24,6 +24,12 @@ You can also install using the ComfyUI Manager. Look for **comfyui-daz-tools**
 ### Workflow Config WAN2.2 (`utils`) · Workflow Config LTX2.3 (`utils`) · Workflow Config LTX2.5 (`utils`) · Workflow Config Image (`utils`) · Workflow Config MiniMaxH3 (`utils`)
 
 > [!TIP]
+> **What's new in v5.9**
+>
+> - **See the movie's position on the timeline.** In the [Sound Mixer](#sound-mixer-audio), dragging the movie's frame slider draws a green line on the timeline at that frame's time, the same line **Play Mix** draws, and it goes away when you let go. Click the video to play it and the line follows along until playback stops.
+> - **The movie stays loaded.** Reopening the Sound Mixer editor brings back the movie you had loaded, with its FPS override and **Play Audio** setting.
+> - **Ready for current ComfyUI.** The nodes now talk to ComfyUI through its `/api` routes, so recent ComfyUI versions no longer log "called without the /api prefix" deprecation warnings for them. Older ComfyUI versions keep working.
+>
 > **What's new in v5.8** — all in the [Prompt Stack](#prompt-stack-manager-utils--prompt-stack-splitter-utils)
 >
 > - **Width and height for sequences and prompts.** The Prompt Stack Splitter has new `width` and `height` outputs. They carry the prompt's own pair when set, else its sequence's, else nothing. Set the sequence's on the node or in the stack editor (**W**/**H**), and a prompt's in the editor under the Master line.
@@ -470,7 +476,9 @@ In general, the editor lets you: set the overall mix **duration**; add up to 16 
 
 A placement's width on the timeline is its trimmed length, and its fades show as gradients from black to its colour. Every placement has a thin grey outline, so a faded edge still shows where it starts and ends; the selected one shows a white border instead.
 
-The video isn't reloaded when you reopen the editor, so a movie from an earlier session doesn't take up memory unless you load it again. Loading a saved mix brings back that mix's movie. An **FPS** box beside Duration re-rates it: the movie plays back as if it ran at that frame rate, and every placement moves with the frame it was set against — a sound on frame 32 of a 32 fps movie sits at 1s and moves to 2s once the movie is called 16 fps. The value shows red while it differs from the file's own rate, and **Esc** in the box restores it. The override goes with the movie, so it has to be set again after reopening the editor, unless the movie came from a saved mix. Whenever the movie's length and the mix duration disagree, the editor offers to match them.
+While you drag the movie's frame slider, a green line on the timeline marks that frame's time, the same line **Play Mix** draws; it goes away when you let go. Clicking the video plays it, and the line follows along until playback stops. The line isn't shown past the end of the mix.
+
+Reopening the editor brings back the movie you had loaded, and loading a saved mix brings back that mix's movie. An **FPS** box beside Duration re-rates it: the movie plays back as if it ran at that frame rate, and every placement moves with the frame it was set against — a sound on frame 32 of a 32 fps movie sits at 1s and moves to 2s once the movie is called 16 fps. The value shows red while it differs from the file's own rate, and **Esc** in the box restores it. The override goes with the movie, and comes back with it when you reopen the editor. Whenever the movie's length and the mix duration disagree, the editor offers to match them.
 
 Three red buttons clear parts of the mix:
 
